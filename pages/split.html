@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>拆分 PDF — PDF 編輯器</title>
+  <meta name="description" content="將 PDF 按頁面範圍、每 N 頁或逐頁拆分，完全在瀏覽器本機執行。">
+  <link rel="stylesheet" href="../index.css">
+  <style>
+    /* ── Tool-specific ── */
+    .split-workspace {
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 0 var(--sp-6) var(--sp-20);
+    }
+
+    /* Upload */
+    .upload-area { margin-bottom: var(--sp-6); }
+
+    /* File info card */
+    .file-info-card {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-4);
+      padding: var(--sp-4) var(--sp-5);
+      background: var(--clr-bg-2);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--r-lg);
+      margin-bottom: var(--sp-6);
+      animation: fadeInUp 0.3s ease both;
+    }
+
+    .file-info-card__icon { font-size: 2rem; flex-shrink: 0; }
+    .file-info-card__body { flex: 1; min-width: 0; }
+
+    .file-info-card__name {
+      font-size: 0.9rem;
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      margin-bottom: 2px;
+    }
+
+    .file-info-card__meta { font-size: 0.8rem; color: var(--clr-text-3); }
+
+    .file-info-card__badge {
+      background: rgba(238,108,77,0.12);
+      color: var(--clr-primary);
+      border-radius: var(--r-full);
+      padding: 4px 12px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .file-info-card__change { flex-shrink: 0; }
+
+    /* Split Mode Panel */
+    .split-panel {
+      background: var(--clr-bg-2);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--r-xl);
+      padding: var(--sp-6);
+      margin-bottom: var(--sp-6);
+      animation: fadeInUp 0.35s ease both;
+    }
+
+    .split-panel__title {
+      font-size: 0.95rem;
+      font-weight: 600;
+      margin-bottom: var(--sp-5);
+      color: var(--clr-text);
+      display: flex;
+      align-items: center;
+      gap: var(--sp-2);
+    }
+
+    /* Radio options */
+    .mode-list {
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-3);
+    }
+
+    .mode-option {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--sp-3);
+      padding: var(--sp-4);
+      border: 1.5px solid var(--clr-border);
+      border-radius: var(--r-md);
+      cursor: pointer;
+      transition: border-color var(--dur-fast), background var(--dur-fast);
+      position: relative;
+    }
+
+    .mode-option:hover { border-color: var(--clr-border-hov); background: rgba(255,255,255,0.03); }
+    .mode-option.active { border-color: var(--clr-primary); background: rgba(238,108,77,0.06); }
+
+    .mode-option input[type="radio"] {
+      accent-color: var(--clr-primary);
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .mode-option__body { flex: 1; }
+
+    .mode-option__label {
+      font-size: 0.9rem;
+      font-weight: 600;
+      margin-bottom: 4px;
+      color: var(--clr-text);
+    }
+
+    .mode-option__desc { font-size: 0.8rem; color: var(--clr-text-3); }
+
+    /* Sub-inputs for options */
+    .mode-sub {
+      margin-top: var(--sp-3);
+      display: flex;
+      align-items: center;
+      gap: var(--sp-3);
+      flex-wrap: wrap;
+    }
+
+    .mode-sub label {
+      font-size: 0.85rem;
+      color: var(--clr-text-2);
+      font-weight: 500;
+      flex-shrink: 0;
+    }
+
+    .mode-sub input[type="text"],
+    .mode-sub input[type="number"] {
+      background: var(--clr-bg-3);
+      border: 1px solid var(--clr-border);
+      color: var(--clr-text);
+      padding: var(--sp-2) var(--sp-3);
+      border-radius: var(--r-sm);
+      font-size: 0.875rem;
+      font-family: inherit;
+      transition: border-color var(--dur-fast);
+    }
+
+    .mode-sub input[type="text"] { width: 220px; }
+    .mode-sub input[type="number"] { width: 80px; }
+
+    .mode-sub input:focus { outline: none; border-color: var(--clr-primary); }
+    .mode-sub .hint { font-size: 0.78rem; color: var(--clr-text-3); }
+
+    /* Output name */
+    .output-row {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-3);
+      margin-top: var(--sp-4);
+      padding-top: var(--sp-4);
+      border-top: 1px solid var(--clr-border);
+      flex-wrap: wrap;
+    }
+
+    .output-row label { font-size: 0.85rem; color: var(--clr-text-2); font-weight: 500; }
+
+    .output-row input[type="text"] {
+      background: var(--clr-bg-3);
+      border: 1px solid var(--clr-border);
+      color: var(--clr-text);
+      padding: var(--sp-2) var(--sp-3);
+      border-radius: var(--r-sm);
+      font-size: 0.875rem;
+      font-family: inherit;
+      width: 200px;
+      transition: border-color var(--dur-fast);
+    }
+
+    .output-row input[type="text"]:focus { outline: none; border-color: var(--clr-primary); }
+
+    /* Action bar */
+    .split-action-bar {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: var(--sp-4);
+      margin-top: var(--sp-2);
+    }
+
+    /* Result */
+    .result-section { margin-top: var(--sp-6); }
+  </style>
+</head>
+<body>
+
+<div class="bg-mesh"></div>
+
+<!-- Nav -->
+<nav class="navbar">
+  <div class="navbar__inner">
+    <a href="../index.html" class="navbar__brand">
+      <div class="navbar__brand-icon">📄</div>
+      <span class="navbar__brand-name">PDF 編輯器</span>
+    </a>
+  </div>
+</nav>
+
+<main class="main tool-page">
+
+  <!-- Tool Header -->
+  <header class="tool-header">
+    <a href="../index.html" class="tool-header__back">← 返回工具列表</a>
+    <div class="tool-header__icon">✂️</div>
+    <h1 class="tool-header__title">拆分 PDF</h1>
+    <p class="tool-header__desc">將 PDF 按頁面範圍、每 N 頁或逐頁拆分為多個檔案。</p>
+
+    <!-- Steps -->
+    <div class="steps" id="steps">
+      <div class="step active" id="step-1">
+        <span class="step__num">1</span>
+        <span>上傳檔案</span>
+      </div>
+      <div class="step-sep"></div>
+      <div class="step" id="step-2">
+        <span class="step__num">2</span>
+        <span>設定拆分方式</span>
+      </div>
+      <div class="step-sep"></div>
+      <div class="step" id="step-3">
+        <span class="step__num">3</span>
+        <span>下載結果</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Workspace -->
+  <div class="split-workspace">
+
+    <!-- Upload Area -->
+    <div class="upload-area" id="upload-area">
+      <div class="dropzone" id="dropzone">
+        <span class="dropzone__icon">📂</span>
+        <h2 class="dropzone__title">拖曳 PDF 檔案至此</h2>
+        <p class="dropzone__sub">或點擊下方按鈕選取單一 PDF 檔案</p>
+        <button class="btn btn--primary" id="select-btn" type="button">選取 PDF 檔案</button>
+        <input type="file" id="file-input" accept=".pdf,application/pdf" style="display:none">
+      </div>
+    </div>
+
+    <!-- File Info -->
+    <div id="file-info-card" class="file-info-card" style="display:none">
+      <div class="file-info-card__icon">📄</div>
+      <div class="file-info-card__body">
+        <div class="file-info-card__name" id="file-name">—</div>
+        <div class="file-info-card__meta" id="file-meta">—</div>
+      </div>
+      <div class="file-info-card__badge" id="page-badge">— 頁</div>
+      <button class="btn btn--secondary file-info-card__change" id="change-btn" type="button"
+              style="padding:6px 14px; font-size:0.8rem">更換檔案</button>
+    </div>
+
+    <!-- Split Settings -->
+    <div id="split-panel" class="split-panel" style="display:none">
+      <div class="split-panel__title">✂️ 選擇拆分方式</div>
+
+      <div class="mode-list">
+
+        <!-- Mode A -->
+        <label class="mode-option active" id="mode-a-label">
+          <input type="radio" name="split-mode" value="range" checked id="mode-range">
+          <div class="mode-option__body">
+            <div class="mode-option__label">按頁面範圍</div>
+            <div class="mode-option__desc">自訂頁碼或範圍，每個範圍輸出一個 PDF</div>
+            <div class="mode-sub" id="range-sub">
+              <label for="range-input">頁面範圍：</label>
+              <input type="text" id="range-input" placeholder="例：1-3,5,7-9" value="">
+              <span class="hint">逗號分隔，如 1-3,5,7-9</span>
+            </div>
+          </div>
+        </label>
+
+        <!-- Mode B -->
+        <label class="mode-option" id="mode-b-label">
+          <input type="radio" name="split-mode" value="every-n" id="mode-every-n">
+          <div class="mode-option__body">
+            <div class="mode-option__label">每 N 頁為一個檔案</div>
+            <div class="mode-option__desc">將 PDF 按固定頁數切割為多個相等區段</div>
+            <div class="mode-sub" id="n-sub" style="opacity:0.4; pointer-events:none">
+              <label for="n-input">每</label>
+              <input type="number" id="n-input" value="1" min="1" max="9999">
+              <label>頁為一個檔案</label>
+            </div>
+          </div>
+        </label>
+
+        <!-- Mode C -->
+        <label class="mode-option" id="mode-c-label">
+          <input type="radio" name="split-mode" value="each" id="mode-each">
+          <div class="mode-option__body">
+            <div class="mode-option__label">每頁各自獨立</div>
+            <div class="mode-option__desc">將每一頁各自儲存為單獨的 PDF，並打包成 ZIP 下載</div>
+          </div>
+        </label>
+
+      </div>
+
+      <!-- Output name -->
+      <div class="output-row">
+        <label for="output-name">輸出檔名前綴：</label>
+        <input type="text" id="output-name" value="拆分文件" placeholder="輸出檔名前綴">
+        <span style="font-size:0.78rem; color:var(--clr-text-3)">（多個檔案將加上 _1, _2... 並打包成 ZIP）</span>
+      </div>
+    </div>
+
+    <!-- Action -->
+    <div class="split-action-bar" id="action-bar" style="display:none">
+      <button class="btn btn--primary btn--lg" id="split-btn" type="button">
+        ✂️ 開始拆分
+      </button>
+    </div>
+
+    <!-- Result -->
+    <div class="result-section" id="result-section">
+
+      <div class="progress-wrap" id="progress-wrap" style="display:none">
+        <p style="font-size:1.125rem; font-weight:600; margin-bottom:var(--sp-4)">
+          正在拆分 PDF...
+        </p>
+        <div class="progress-bar-track">
+          <div class="progress-bar-fill" id="progress-fill"></div>
+        </div>
+        <p class="progress-text" id="progress-text">準備中...</p>
+      </div>
+
+      <div class="success-wrap" id="success-wrap" style="display:none">
+        <div class="success-icon">✅</div>
+        <h2 class="success-title">拆分完成！</h2>
+        <p class="success-sub" id="success-desc">PDF 已成功拆分</p>
+        <div style="display:flex; gap:var(--sp-3); justify-content:center; flex-wrap:wrap;">
+          <button class="btn btn--primary btn--lg" id="download-btn" type="button">
+            ⬇ 下載拆分結果
+          </button>
+          <button class="btn btn--secondary btn--lg" id="restart-btn" type="button">
+            重新開始
+          </button>
+        </div>
+      </div>
+
+    </div>
+
+  </div><!-- /split-workspace -->
+</main>
+
+<footer class="footer">
+  <p class="footer__text">所有 PDF 處理皆在瀏覽器本機執行，不上傳伺服器 🔒</p>
+</footer>
+
+<!-- pdf-lib -->
+<script src="../js/lib/pdf-lib.min.js"></script>
+<!-- JSZip -->
+<script src="../js/lib/jszip.min.js"></script>
+<!-- Utils -->
+<script src="../js/utils.js"></script>
+
+<script>
+// ═══════════════════════════════════════════════════
+// SPLIT PDF — 主程式
+// ═══════════════════════════════════════════════════
+
+const fileInput    = document.getElementById('file-input');
+const dropzone     = document.getElementById('dropzone');
+const selectBtn    = document.getElementById('select-btn');
+const changeBtn    = document.getElementById('change-btn');
+const splitBtn     = document.getElementById('split-btn');
+const downloadBtn  = document.getElementById('download-btn');
+const restartBtn   = document.getElementById('restart-btn');
+const fileInfoCard = document.getElementById('file-info-card');
+const fileNameEl   = document.getElementById('file-name');
+const fileMetaEl   = document.getElementById('file-meta');
+const pageBadge    = document.getElementById('page-badge');
+const splitPanel   = document.getElementById('split-panel');
+const actionBar    = document.getElementById('action-bar');
+const progressWrap = document.getElementById('progress-wrap');
+const progressFill = document.getElementById('progress-fill');
+const progressText = document.getElementById('progress-text');
+const successWrap  = document.getElementById('success-wrap');
+const successDesc  = document.getElementById('success-desc');
+const outputName   = document.getElementById('output-name');
+const rangeInput   = document.getElementById('range-input');
+const nInput       = document.getElementById('n-input');
+const stepEls      = [
+  document.getElementById('step-1'),
+  document.getElementById('step-2'),
+  document.getElementById('step-3')
+];
+
+const modeLabels = {
+  range:    document.getElementById('mode-a-label'),
+  'every-n': document.getElementById('mode-b-label'),
+  each:     document.getElementById('mode-c-label'),
+};
+const rangeSub = document.getElementById('range-sub');
+const nSub     = document.getElementById('n-sub');
+
+let currentFile = null;
+let totalPages  = 0;
+let resultBlobs = [];
+
+// ── Radio mode switching ──
+document.querySelectorAll('input[name="split-mode"]').forEach(radio => {
+  radio.addEventListener('change', () => {
+    Object.values(modeLabels).forEach(l => l.classList.remove('active'));
+    modeLabels[radio.value].classList.add('active');
+    rangeSub.style.opacity = radio.value === 'range' ? '1' : '0.4';
+    rangeSub.style.pointerEvents = radio.value === 'range' ? 'auto' : 'none';
+    nSub.style.opacity = radio.value === 'every-n' ? '1' : '0.4';
+    nSub.style.pointerEvents = radio.value === 'every-n' ? 'auto' : 'none';
+  });
+});
+
+// ── File select ──
+selectBtn.addEventListener('click', () => fileInput.click());
+changeBtn.addEventListener('click', () => fileInput.click());
+
+fileInput.addEventListener('change', () => {
+  const files = [...fileInput.files].filter(f => f.type === 'application/pdf');
+  if (!files.length) { showToast('請選取 PDF 格式的檔案', 'error'); return; }
+  loadFile(files[0]);
+  fileInput.value = '';
+});
+
+// ── Drag & Drop ──
+['dragenter', 'dragover'].forEach(evt => {
+  dropzone.addEventListener(evt, e => { e.preventDefault(); dropzone.classList.add('drag-over'); });
+});
+['dragleave', 'drop'].forEach(evt => {
+  dropzone.addEventListener(evt, e => { e.preventDefault(); dropzone.classList.remove('drag-over'); });
+});
+dropzone.addEventListener('drop', e => {
+  const files = [...e.dataTransfer.files].filter(f => f.type === 'application/pdf');
+  if (files.length) loadFile(files[0]);
+  else showToast('請上傳 PDF 格式的檔案', 'error');
+});
+
+// ── Load file ──
+async function loadFile(file) {
+  currentFile = file;
+  resultBlobs = [];
+  successWrap.style.display = 'none';
+  progressWrap.style.display = 'none';
+
+  try {
+    const buf = await readFileAsArrayBuffer(file);
+    const { PDFDocument } = PDFLib;
+    const doc = await PDFDocument.load(buf, { ignoreEncryption: true });
+    totalPages = doc.getPageCount();
+  } catch (e) {
+    showToast('無法讀取 PDF，請確認檔案是否損毀', 'error');
+    return;
+  }
+
+  fileNameEl.textContent = file.name;
+  fileMetaEl.textContent = formatFileSize(file.size);
+  pageBadge.textContent  = '共 ' + totalPages + ' 頁';
+  rangeInput.placeholder = '例：1-' + Math.min(3, totalPages) + ',' + Math.min(5, totalPages);
+
+  document.getElementById('upload-area').style.display = 'none';
+  fileInfoCard.style.display = 'flex';
+  splitPanel.style.display   = 'block';
+  actionBar.style.display    = 'flex';
+
+  setStep(stepEls, 1);
+}
+
+// ── Split ──
+splitBtn.addEventListener('click', async () => {
+  if (!currentFile) return;
+  const mode = document.querySelector('input[name="split-mode"]:checked').value;
+  await doSplit(mode);
+});
+
+async function doSplit(mode) {
+  splitPanel.style.display   = 'none';
+  actionBar.style.display    = 'none';
+  progressWrap.style.display = 'block';
+  successWrap.style.display  = 'none';
+  setStep(stepEls, 2);
+
+  try {
+    const { PDFDocument } = PDFLib;
+    const buf = await readFileAsArrayBuffer(currentFile);
+    const srcDoc = await PDFDocument.load(buf, { ignoreEncryption: true });
+
+    let segments = [];
+
+    if (mode === 'each') {
+      for (let i = 0; i < totalPages; i++) {
+        segments.push({ pages: [i] });
+      }
+    } else if (mode === 'every-n') {
+      const n = Math.max(1, parseInt(nInput.value, 10) || 1);
+      let seg = 1;
+      for (let i = 0; i < totalPages; i += n) {
+        const pages = [];
+        for (let j = i; j < Math.min(i + n, totalPages); j++) pages.push(j);
+        segments.push({ pages });
+        seg++;
+      }
+    } else {
+      // range
+      const rawVal = rangeInput.value.trim();
+      if (!rawVal) {
+        showToast('請輸入頁面範圍，例如 1-3,5,7-9', 'error');
+        progressWrap.style.display = 'none';
+        splitPanel.style.display = 'block';
+        actionBar.style.display = 'flex';
+        setStep(stepEls, 1);
+        return;
+      }
+      const parsedSegs = parseRanges(rawVal, totalPages);
+      if (!parsedSegs) {
+        showToast('頁面範圍格式有誤，請重新輸入', 'error');
+        progressWrap.style.display = 'none';
+        splitPanel.style.display = 'block';
+        actionBar.style.display = 'flex';
+        setStep(stepEls, 1);
+        return;
+      }
+      segments = parsedSegs;
+    }
+
+    if (!segments.length) {
+      showToast('沒有可拆分的頁面，請確認設定', 'error');
+      progressWrap.style.display = 'none';
+      splitPanel.style.display = 'block';
+      actionBar.style.display = 'flex';
+      setStep(stepEls, 1);
+      return;
+    }
+
+    resultBlobs = [];
+    const baseName = outputName.value.trim() || '拆分文件';
+
+    for (let i = 0; i < segments.length; i++) {
+      const pct = Math.round(((i + 1) / segments.length) * 90);
+      setProgress(progressFill, progressText, pct,
+        '正在拆分第 ' + (i + 1) + ' / ' + segments.length + ' 個區段...');
+
+      const newDoc = await PDFDocument.create();
+      const copied = await newDoc.copyPages(srcDoc, segments[i].pages);
+      copied.forEach(p => newDoc.addPage(p));
+      const bytes = await newDoc.save();
+      const blob  = new Blob([bytes], { type: 'application/pdf' });
+      const label = segments.length === 1
+        ? baseName + '.pdf'
+        : baseName + '_' + (i + 1) + '.pdf';
+      resultBlobs.push({ name: label, blob });
+    }
+
+    setProgress(progressFill, progressText, 100, '完成！');
+
+    setTimeout(() => {
+      progressWrap.style.display = 'none';
+      successWrap.style.display  = 'block';
+      const totalOut = resultBlobs.length;
+      successDesc.textContent = totalOut === 1
+        ? '已拆分出 1 個 PDF 檔案'
+        : '已拆分出 ' + totalOut + ' 個 PDF 檔案，將打包成 ZIP 下載';
+      setStep(stepEls, 3);
+    }, 400);
+
+  } catch (err) {
+    progressWrap.style.display = 'none';
+    splitPanel.style.display   = 'block';
+    actionBar.style.display    = 'flex';
+    showToast('拆分失敗：' + (err.message || '未知錯誤'), 'error');
+    console.error(err);
+    setStep(stepEls, 1);
+  }
+}
+
+// ── Parse ranges ──
+function parseRanges(str, maxPages) {
+  const segments = [];
+  const parts = str.split(',').map(s => s.trim()).filter(Boolean);
+  for (const part of parts) {
+    if (/^\d+$/.test(part)) {
+      const p = parseInt(part, 10);
+      if (p < 1 || p > maxPages) return null;
+      segments.push({ pages: [p - 1] });
+    } else if (/^\d+-\d+$/.test(part)) {
+      const [a, b] = part.split('-').map(Number);
+      if (a < 1 || b > maxPages || a > b) return null;
+      const pages = [];
+      for (let i = a; i <= b; i++) pages.push(i - 1);
+      segments.push({ pages });
+    } else {
+      return null;
+    }
+  }
+  return segments.length ? segments : null;
+}
+
+// ── Download ──
+downloadBtn.addEventListener('click', async () => {
+  if (!resultBlobs.length) return;
+  if (resultBlobs.length === 1) {
+    downloadBlob(resultBlobs[0].blob, resultBlobs[0].name);
+    showToast('✅ 下載成功！', 'success');
+    return;
+  }
+  showToast('正在打包 ZIP...', 'info');
+  try {
+    const zip = new JSZip();
+    for (const { name, blob } of resultBlobs) {
+      const ab = await blob.arrayBuffer();
+      zip.file(name, ab);
+    }
+    const zipBlob = await zip.generateAsync({ type: 'blob' });
+    const baseName = outputName.value.trim() || '拆分文件';
+    downloadBlob(zipBlob, baseName + '.zip');
+    showToast('✅ ZIP 打包下載成功！', 'success');
+  } catch (e) {
+    showToast('打包 ZIP 失敗：' + (e.message || ''), 'error');
+  }
+});
+
+// ── Restart ──
+restartBtn.addEventListener('click', () => {
+  currentFile = null;
+  totalPages  = 0;
+  resultBlobs = [];
+  rangeInput.value = '';
+  nInput.value = '1';
+  document.getElementById('upload-area').style.display = 'block';
+  fileInfoCard.style.display  = 'none';
+  splitPanel.style.display    = 'none';
+  actionBar.style.display     = 'none';
+  progressWrap.style.display  = 'none';
+  successWrap.style.display   = 'none';
+  setStep(stepEls, 0);
+  showToast('已重置，可重新上傳 PDF', 'info');
+});
+</script>
+</body>
+</html>

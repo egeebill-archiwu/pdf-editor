@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>添加頁碼 — PDF 編輯器</title>
+  <meta name="description" content="在 PDF 頁面上添加頁碼，支援頁眉、頁腳、多種格式，完全在瀏覽器本機執行。">
+  <link rel="stylesheet" href="../index.css">
+  <style>
+    /* ── Tool-specific ── */
+    .workspace {
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 0 var(--sp-6) var(--sp-20);
+    }
+
+    /* File info bar */
+    .file-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: var(--sp-3) var(--sp-5);
+      background: var(--clr-bg-2);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--r-lg);
+      margin-bottom: var(--sp-5);
+      gap: var(--sp-3);
+      flex-wrap: wrap;
+    }
+
+    .file-bar__info {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-3);
+    }
+
+    .file-bar__name {
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--clr-text);
+      max-width: 300px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .file-bar__meta {
+      font-size: 0.8rem;
+      color: var(--clr-text-3);
+    }
+
+    /* Options panel */
+    .options-panel {
+      background: var(--clr-bg-2);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--r-xl);
+      padding: var(--sp-6);
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-5);
+    }
+
+    .opt-group {
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-2);
+    }
+
+    .opt-label {
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--clr-text-2);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    /* Position grid (2x3) */
+    .position-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: var(--sp-2);
+    }
+
+    .pos-btn {
+      position: relative;
+    }
+
+    .pos-btn input[type="radio"] {
+      position: absolute;
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .pos-btn__label {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      padding: var(--sp-3) var(--sp-2);
+      background: var(--clr-bg-3);
+      border: 2px solid var(--clr-border);
+      border-radius: var(--r-md);
+      cursor: pointer;
+      font-size: 0.78rem;
+      color: var(--clr-text-2);
+      transition: all var(--dur-fast);
+      text-align: center;
+      line-height: 1.3;
+    }
+
+    .pos-btn input:checked + .pos-btn__label {
+      border-color: var(--clr-primary);
+      background: rgba(238,108,77,0.08);
+      color: var(--clr-primary);
+      font-weight: 600;
+    }
+
+    .pos-btn__label:hover {
+      border-color: var(--clr-border-hov);
+      background: var(--clr-bg-3);
+    }
+
+    .pos-btn__icon { font-size: 1.2rem; }
+
+    /* Format select & inputs */
+    .format-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: var(--sp-2);
+    }
+
+    @media (max-width: 480px) { .format-grid { grid-template-columns: 1fr; } }
+
+    .fmt-btn {
+      position: relative;
+    }
+
+    .fmt-btn input[type="radio"] {
+      position: absolute;
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .fmt-btn__label {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: var(--sp-3);
+      background: var(--clr-bg-3);
+      border: 2px solid var(--clr-border);
+      border-radius: var(--r-md);
+      cursor: pointer;
+      font-size: 0.85rem;
+      color: var(--clr-text-2);
+      font-family: var(--font-mono, monospace);
+      transition: all var(--dur-fast);
+    }
+
+    .fmt-btn input:checked + .fmt-btn__label {
+      border-color: var(--clr-primary);
+      background: rgba(238,108,77,0.08);
+      color: var(--clr-primary);
+      font-weight: 600;
+    }
+
+    .fmt-btn__label:hover { border-color: var(--clr-border-hov); }
+
+    /* Number inputs */
+    .num-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: var(--sp-3);
+    }
+
+    @media (max-width: 480px) { .num-row { grid-template-columns: 1fr; } }
+
+    .num-field {
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-1);
+    }
+
+    .num-field label {
+      font-size: 0.8rem;
+      color: var(--clr-text-3);
+    }
+
+    .num-field input {
+      background: var(--clr-bg-3);
+      border: 1px solid var(--clr-border);
+      color: var(--clr-text);
+      padding: var(--sp-2) var(--sp-3);
+      border-radius: var(--r-sm);
+      font-size: 0.9rem;
+      font-family: inherit;
+      transition: border-color var(--dur-fast);
+      width: 100%;
+    }
+
+    .num-field input:focus {
+      outline: none;
+      border-color: var(--clr-primary);
+    }
+
+    /* Action bar */
+    .action-bar {
+      display: flex;
+      justify-content: flex-end;
+      margin-top: var(--sp-5);
+    }
+  </style>
+</head>
+<body>
+
+<div class="bg-mesh"></div>
+
+<nav class="navbar">
+  <div class="navbar__inner">
+    <a href="../index.html" class="navbar__brand">
+      <div class="navbar__brand-icon">📄</div>
+      <span class="navbar__brand-name">PDF 編輯器</span>
+    </a>
+  </div>
+</nav>
+
+<main class="main tool-page">
+
+  <header class="tool-header">
+    <a href="../index.html" class="tool-header__back">← 返回工具列表</a>
+    <div class="tool-header__icon">🔢</div>
+    <h1 class="tool-header__title">添加頁碼</h1>
+    <p class="tool-header__desc">在 PDF 每頁自動加上頁碼，支援頁眉／頁腳與多種格式。</p>
+
+    <div class="steps" id="steps">
+      <div class="step active" id="step-1">
+        <span class="step__num">1</span>
+        <span>上傳檔案</span>
+      </div>
+      <div class="step-sep"></div>
+      <div class="step" id="step-2">
+        <span class="step__num">2</span>
+        <span>設定選項</span>
+      </div>
+      <div class="step-sep"></div>
+      <div class="step" id="step-3">
+        <span class="step__num">3</span>
+        <span>下載結果</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="workspace">
+
+    <!-- Upload -->
+    <div id="upload-section">
+      <div class="dropzone" id="dropzone">
+        <span class="dropzone__icon">🔢</span>
+        <h2 class="dropzone__title">拖曳 PDF 至此</h2>
+        <p class="dropzone__sub">或點擊下方按鈕選取 PDF 檔案</p>
+        <button class="btn btn--primary" id="select-btn" type="button">選取 PDF 檔案</button>
+        <input type="file" id="file-input" accept=".pdf,application/pdf" style="display:none">
+      </div>
+    </div>
+
+    <!-- Options -->
+    <div id="options-section" style="display:none">
+      <div class="file-bar">
+        <div class="file-bar__info">
+          <span style="font-size:1.5rem">📄</span>
+          <div>
+            <div class="file-bar__name" id="file-name">—</div>
+            <div class="file-bar__meta" id="file-meta">—</div>
+          </div>
+        </div>
+        <button class="btn btn--secondary" id="change-file-btn" type="button">更換檔案</button>
+      </div>
+
+      <div class="options-panel">
+
+        <!-- Position -->
+        <div class="opt-group">
+          <div class="opt-label">頁碼位置</div>
+          <div class="position-grid">
+            <label class="pos-btn">
+              <input type="radio" name="position" value="header-left" id="pos-hl">
+              <div class="pos-btn__label"><span class="pos-btn__icon">↖️</span>頁眉左</div>
+            </label>
+            <label class="pos-btn">
+              <input type="radio" name="position" value="header-center" id="pos-hc" checked>
+              <div class="pos-btn__label"><span class="pos-btn__icon">⬆️</span>頁眉中</div>
+            </label>
+            <label class="pos-btn">
+              <input type="radio" name="position" value="header-right" id="pos-hr">
+              <div class="pos-btn__label"><span class="pos-btn__icon">↗️</span>頁眉右</div>
+            </label>
+            <label class="pos-btn">
+              <input type="radio" name="position" value="footer-left" id="pos-fl">
+              <div class="pos-btn__label"><span class="pos-btn__icon">↙️</span>頁腳左</div>
+            </label>
+            <label class="pos-btn">
+              <input type="radio" name="position" value="footer-center" id="pos-fc">
+              <div class="pos-btn__label"><span class="pos-btn__icon">⬇️</span>頁腳中</div>
+            </label>
+            <label class="pos-btn">
+              <input type="radio" name="position" value="footer-right" id="pos-fr">
+              <div class="pos-btn__label"><span class="pos-btn__icon">↘️</span>頁腳右</div>
+            </label>
+          </div>
+        </div>
+
+        <!-- Format -->
+        <div class="opt-group">
+          <div class="opt-label">頁碼格式</div>
+          <div class="format-grid">
+            <label class="fmt-btn">
+              <input type="radio" name="format" value="chinese" id="fmt-cn" checked>
+              <div class="fmt-btn__label">第 {n} 頁</div>
+            </label>
+            <label class="fmt-btn">
+              <input type="radio" name="format" value="simple" id="fmt-s">
+              <div class="fmt-btn__label">{n}</div>
+            </label>
+            <label class="fmt-btn">
+              <input type="radio" name="format" value="fraction" id="fmt-f">
+              <div class="fmt-btn__label">{n} / {total}</div>
+            </label>
+            <label class="fmt-btn">
+              <input type="radio" name="format" value="english" id="fmt-e">
+              <div class="fmt-btn__label">Page {n}</div>
+            </label>
+          </div>
+        </div>
+
+        <!-- Number inputs -->
+        <div class="opt-group">
+          <div class="opt-label">數字設定</div>
+          <div class="num-row">
+            <div class="num-field">
+              <label for="start-num">起始頁碼</label>
+              <input type="number" id="start-num" value="1" min="1" max="9999">
+            </div>
+            <div class="num-field">
+              <label for="font-size">字型大小</label>
+              <input type="number" id="font-size" value="12" min="6" max="36">
+            </div>
+            <div class="num-field">
+              <label for="from-page">從第幾頁開始</label>
+              <input type="number" id="from-page" value="1" min="1" max="9999">
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <div class="action-bar">
+        <button class="btn btn--primary btn--lg" id="apply-btn" type="button">
+          🔢 添加頁碼
+        </button>
+      </div>
+    </div>
+
+    <!-- Progress & Result -->
+    <div id="result-section" style="margin-top:var(--sp-8)">
+      <div class="progress-wrap" id="progress-wrap" style="display:none">
+        <p style="font-size:1.125rem; font-weight:600; margin-bottom:var(--sp-4)">正在添加頁碼...</p>
+        <div class="progress-bar-track">
+          <div class="progress-bar-fill" id="progress-fill"></div>
+        </div>
+        <p class="progress-text" id="progress-text">準備中...</p>
+      </div>
+
+      <div class="success-wrap" id="success-wrap">
+        <div class="success-icon">✅</div>
+        <h2 class="success-title">添加完成！</h2>
+        <p class="success-sub" id="success-sub">頁碼已成功添加</p>
+        <div style="display:flex; gap:var(--sp-3); justify-content:center; flex-wrap:wrap;">
+          <button class="btn btn--primary btn--lg" id="download-btn" type="button">
+            ⬇ 下載 PDF
+          </button>
+          <button class="btn btn--secondary btn--lg" id="restart-btn" type="button">
+            重新開始
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</main>
+
+<footer class="footer">
+  <p class="footer__text">所有 PDF 處理皆在瀏覽器本機執行，不上傳伺服器 🔒</p>
+</footer>
+
+<script src="../js/lib/pdf-lib.min.js"></script>
+<script src="../js/utils.js"></script>
+<script>
+// ═══════════════════════════════════════════════════
+// PAGE NUMBER PDF — 主程式
+// ═══════════════════════════════════════════════════
+
+const dropzone       = document.getElementById('dropzone');
+const selectBtn      = document.getElementById('select-btn');
+const fileInput      = document.getElementById('file-input');
+const uploadSection  = document.getElementById('upload-section');
+const optionsSection = document.getElementById('options-section');
+const changeFileBtn  = document.getElementById('change-file-btn');
+const applyBtn       = document.getElementById('apply-btn');
+const progressWrap   = document.getElementById('progress-wrap');
+const progressFill   = document.getElementById('progress-fill');
+const progressText   = document.getElementById('progress-text');
+const successWrap    = document.getElementById('success-wrap');
+const downloadBtn    = document.getElementById('download-btn');
+const restartBtn     = document.getElementById('restart-btn');
+const fileNameEl     = document.getElementById('file-name');
+const fileMetaEl     = document.getElementById('file-meta');
+const successSub     = document.getElementById('success-sub');
+
+const stepEls = [
+  document.getElementById('step-1'),
+  document.getElementById('step-2'),
+  document.getElementById('step-3')
+];
+
+let currentFile = null;
+let resultBlob  = null;
+
+// ── File select ──
+selectBtn.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', () => {
+  const f = fileInput.files[0];
+  if (!f) return;
+  if (f.type !== 'application/pdf') { showToast('請選取 PDF 格式的檔案', 'error'); return; }
+  loadFile(f);
+  fileInput.value = '';
+});
+
+['dragenter','dragover'].forEach(e => dropzone.addEventListener(e, ev => { ev.preventDefault(); dropzone.classList.add('drag-over'); }));
+['dragleave','drop'].forEach(e => dropzone.addEventListener(e, ev => { ev.preventDefault(); dropzone.classList.remove('drag-over'); }));
+dropzone.addEventListener('drop', e => {
+  const f = e.dataTransfer.files[0];
+  if (f && f.type === 'application/pdf') loadFile(f);
+  else showToast('請上傳 PDF 格式的檔案', 'error');
+});
+
+changeFileBtn.addEventListener('click', reset);
+
+async function loadFile(file) {
+  currentFile = file;
+  fileNameEl.textContent = file.name;
+  fileMetaEl.textContent = formatFileSize(file.size);
+  // Count pages
+  try {
+    const { PDFDocument } = PDFLib;
+    const buf = await readFileAsArrayBuffer(file);
+    const doc = await PDFDocument.load(buf, { ignoreEncryption: true });
+    const pages = doc.getPageCount();
+    fileMetaEl.textContent = `${formatFileSize(file.size)} · ${pages} 頁`;
+    document.getElementById('from-page').max = pages;
+  } catch(e) { /* ignore */ }
+
+  uploadSection.style.display  = 'none';
+  optionsSection.style.display = 'block';
+  successWrap.style.display    = 'none';
+  progressWrap.style.display   = 'none';
+  setStep(stepEls, 1);
+}
+
+// ── Apply page numbers ──
+applyBtn.addEventListener('click', async () => {
+  if (!currentFile) return;
+  const position  = document.querySelector('input[name="position"]:checked').value;
+  const format    = document.querySelector('input[name="format"]:checked').value;
+  const startNum  = parseInt(document.getElementById('start-num').value) || 1;
+  const fontSize  = parseInt(document.getElementById('font-size').value) || 12;
+  const fromPage  = parseInt(document.getElementById('from-page').value) || 1;
+  await doApply({ position, format, startNum, fontSize, fromPage });
+});
+
+function buildPageLabel(format, n, total) {
+  switch (format) {
+    case 'chinese':  return `第 ${n} 頁`;
+    case 'simple':   return `${n}`;
+    case 'fraction': return `${n} / ${total}`;
+    case 'english':  return `Page ${n}`;
+    default:         return `${n}`;
+  }
+}
+
+async function doApply({ position, format, startNum, fontSize, fromPage }) {
+  optionsSection.style.display = 'none';
+  progressWrap.style.display   = 'block';
+  successWrap.style.display    = 'none';
+  setStep(stepEls, 2);
+
+  try {
+    const { PDFDocument, rgb, StandardFonts } = PDFLib;
+    setProgress(progressFill, progressText, 10, '讀取 PDF...');
+
+    const buf = await readFileAsArrayBuffer(currentFile);
+    const doc = await PDFDocument.load(buf, { ignoreEncryption: true });
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const pages = doc.getPages();
+    const total = pages.length;
+    const margin = 28;
+
+    setProgress(progressFill, progressText, 30, '準備字型...');
+
+    const isHeader = position.startsWith('header');
+    const align    = position.endsWith('left') ? 'left' : position.endsWith('right') ? 'right' : 'center';
+
+    for (let i = 0; i < total; i++) {
+      const pct = 30 + Math.round((i / total) * 60);
+      setProgress(progressFill, progressText, pct, `處理第 ${i + 1} / ${total} 頁...`);
+
+      if (i + 1 < fromPage) continue;
+
+      const page = pages[i];
+      const { width, height } = page.getSize();
+      const n = startNum + (i + 1 - fromPage);
+      const text = buildPageLabel(format, n, total);
+      const textWidth = font.widthOfTextAtSize(text, fontSize);
+
+      let x;
+      if (align === 'left')        x = margin;
+      else if (align === 'right')  x = width - margin - textWidth;
+      else                         x = (width - textWidth) / 2;
+
+      const y = isHeader ? height - margin - fontSize : margin;
+
+      page.drawText(text, {
+        x, y,
+        size: fontSize,
+        font,
+        color: rgb(0.2, 0.2, 0.2),
+        opacity: 1,
+      });
+    }
+
+    setProgress(progressFill, progressText, 95, '儲存中...');
+    const bytes = await doc.save();
+    resultBlob = new Blob([bytes], { type: 'application/pdf' });
+
+    setProgress(progressFill, progressText, 100, '完成！');
+    const posLabel = {
+      'header-left':'頁眉左', 'header-center':'頁眉中', 'header-right':'頁眉右',
+      'footer-left':'頁腳左', 'footer-center':'頁腳中', 'footer-right':'頁腳右'
+    }[position];
+    successSub.textContent = `已為 ${total} 頁 PDF 在「${posLabel}」添加頁碼`;
+
+    setTimeout(() => {
+      progressWrap.style.display = 'none';
+      successWrap.style.display  = 'block';
+      setStep(stepEls, 3);
+    }, 400);
+
+  } catch (err) {
+    progressWrap.style.display = 'none';
+    optionsSection.style.display = 'block';
+    setStep(stepEls, 1);
+    showToast('操作失敗：' + (err.message || '未知錯誤'), 'error');
+    console.error(err);
+  }
+}
+
+// ── Download ──
+downloadBtn.addEventListener('click', () => {
+  if (!resultBlob || !currentFile) return;
+  const name = currentFile.name.replace(/\.pdf$/i, '') + '_numbered.pdf';
+  downloadBlob(resultBlob, name);
+  showToast('✅ 下載成功！', 'success');
+});
+
+// ── Restart ──
+restartBtn.addEventListener('click', reset);
+
+function reset() {
+  currentFile = null;
+  resultBlob  = null;
+  uploadSection.style.display  = 'block';
+  optionsSection.style.display = 'none';
+  successWrap.style.display    = 'none';
+  progressWrap.style.display   = 'none';
+  setStep(stepEls, 0);
+}
+</script>
+</body>
+</html>

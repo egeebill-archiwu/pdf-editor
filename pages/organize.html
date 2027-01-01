@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>整理頁面 — PDF 編輯器</title>
+  <meta name="description" content="拖曳重排 PDF 頁面順序，支援單頁旋轉，完全在瀏覽器本機執行。">
+  <link rel="stylesheet" href="../index.css">
+  <style>
+    /* ── Tool-specific ── */
+    .organize-workspace {
+      max-width: 1000px;
+      margin: 0 auto;
+      padding: 0 var(--sp-6) var(--sp-20);
+    }
+
+    /* Org Grid */
+    .org-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+      gap: 16px;
+      margin-top: var(--sp-6);
+    }
+
+    .org-item {
+      background: var(--clr-bg-2);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--r-md);
+      overflow: hidden;
+      cursor: grab;
+      position: relative;
+      transition: border-color 0.2s, box-shadow 0.2s;
+      animation: fadeInUp 0.25s ease both;
+    }
+
+    .org-item:hover {
+      border-color: var(--clr-border-hov);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .org-item:active {
+      cursor: grabbing;
+    }
+
+    .org-item.sortable-ghost {
+      opacity: 0.35;
+      border: 2px dashed var(--clr-primary);
+    }
+
+    .org-item.sortable-drag {
+      cursor: grabbing;
+      box-shadow: var(--shadow-md);
+      border-color: var(--clr-primary);
+      z-index: 100;
+    }
+
+    .org-item__thumb {
+      width: 100%;
+      display: block;
+      background: #fff;
+    }
+
+    .org-item__footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 8px;
+      font-size: 0.75rem;
+      color: var(--clr-text-2);
+      background: var(--clr-bg-2);
+    }
+
+    .org-item__page-num {
+      font-weight: 600;
+      color: var(--clr-text);
+    }
+
+    .org-item__rotate {
+      background: none;
+      border: none;
+      color: var(--clr-text-3);
+      cursor: pointer;
+      font-size: 1rem;
+      padding: 2px 6px;
+      border-radius: 4px;
+      transition: all 0.15s;
+      line-height: 1;
+    }
+
+    .org-item__rotate:hover {
+      background: rgba(238, 108, 77, 0.1);
+      color: var(--clr-primary);
+    }
+
+    /* Rotation indicator badge */
+    .org-item__rot-badge {
+      position: absolute;
+      top: 4px;
+      right: 4px;
+      background: rgba(238, 108, 77, 0.85);
+      color: #fff;
+      font-size: 0.65rem;
+      font-weight: 700;
+      padding: 2px 5px;
+      border-radius: 4px;
+      display: none;
+      pointer-events: none;
+    }
+
+    .org-item.rotated .org-item__rot-badge {
+      display: block;
+    }
+
+    /* Toolbar */
+    .org-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--sp-3);
+      flex-wrap: wrap;
+      margin-top: var(--sp-4);
+      padding: var(--sp-3) var(--sp-4);
+      background: var(--clr-bg-2);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--r-lg);
+    }
+
+    .org-toolbar__left {
+      font-size: 0.875rem;
+      color: var(--clr-text-2);
+      display: flex;
+      align-items: center;
+      gap: var(--sp-2);
+    }
+
+    /* Action bar */
+    .action-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--sp-4);
+      margin-top: var(--sp-6);
+      padding: var(--sp-5) var(--sp-6);
+      background: var(--clr-bg-2);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--r-xl);
+      flex-wrap: wrap;
+    }
+
+    .action-bar__hint {
+      font-size: 0.875rem;
+      color: var(--clr-text-2);
+      display: flex;
+      align-items: center;
+      gap: var(--sp-2);
+    }
+
+    .action-bar__hint span { font-size: 1.2rem; }
+
+    .setting-group {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-2);
+      font-size: 0.875rem;
+      color: var(--clr-text-2);
+    }
+
+    .setting-group label { font-weight: 500; }
+
+    .setting-group input[type="text"] {
+      background: var(--clr-bg-3);
+      border: 1px solid var(--clr-border);
+      color: var(--clr-text);
+      padding: var(--sp-2) var(--sp-3);
+      border-radius: var(--r-sm);
+      font-size: 0.875rem;
+      font-family: inherit;
+      width: 180px;
+      transition: border-color var(--dur-fast);
+    }
+
+    .setting-group input[type="text"]:focus {
+      outline: none;
+      border-color: var(--clr-primary);
+    }
+
+    /* Result */
+    .result-section { margin-top: var(--sp-8); }
+
+    /* Loading */
+    .org-loading {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: var(--sp-3);
+      padding: var(--sp-16) 0;
+      color: var(--clr-text-3);
+      font-size: 0.875rem;
+    }
+
+    .org-loading__spinner {
+      width: 32px;
+      height: 32px;
+      border: 3px solid var(--clr-border);
+      border-top-color: var(--clr-primary);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* Prevent text selection while dragging */
+    .org-grid.dragging * {
+      user-select: none;
+    }
+  </style>
+</head>
+<body>
+
+<div class="bg-mesh"></div>
+
+<!-- Nav -->
+<nav class="navbar">
+  <div class="navbar__inner">
+    <a href="../index.html" class="navbar__brand">
+      <div class="navbar__brand-icon">📄</div>
+      <span class="navbar__brand-name">PDF 編輯器</span>
+    </a>
+  </div>
+</nav>
+
+<main class="main tool-page">
+
+  <!-- Tool Header -->
+  <header class="tool-header">
+    <a href="../index.html" class="tool-header__back">← 返回工具列表</a>
+    <div class="tool-header__icon">📋</div>
+    <h1 class="tool-header__title">整理頁面</h1>
+    <p class="tool-header__desc">拖曳縮圖重排頁面順序，並可旋轉單頁，輸出重新排列後的 PDF。</p>
+
+    <!-- Steps -->
+    <div class="steps" id="steps">
+      <div class="step active" id="step-1">
+        <span class="step__num">1</span>
+        <span>上傳檔案</span>
+      </div>
+      <div class="step-sep"></div>
+      <div class="step" id="step-2">
+        <span class="step__num">2</span>
+        <span>拖曳重排</span>
+      </div>
+      <div class="step-sep"></div>
+      <div class="step" id="step-3">
+        <span class="step__num">3</span>
+        <span>儲存下載</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Workspace -->
+  <div class="organize-workspace">
+
+    <!-- Upload Area -->
+    <div id="upload-area">
+      <div class="dropzone" id="dropzone">
+        <span class="dropzone__icon">📂</span>
+        <h2 class="dropzone__title">拖曳 PDF 檔案至此</h2>
+        <p class="dropzone__sub">或點擊下方按鈕選取 PDF 檔案</p>
+        <button class="btn btn--primary" id="select-btn" type="button">選取 PDF 檔案</button>
+        <input type="file" id="file-input" accept=".pdf,application/pdf" style="display:none">
+      </div>
+    </div>
+
+    <!-- Organize Section -->
+    <div id="org-section" style="display:none">
+
+      <!-- Toolbar -->
+      <div class="org-toolbar">
+        <div class="org-toolbar__left">
+          <span>📑</span>
+          <span id="page-count-label">共 0 頁，拖曳縮圖可重新排列順序</span>
+        </div>
+        <button class="btn btn--secondary" id="reupload-btn" type="button">重新上傳</button>
+      </div>
+
+      <!-- Loading State -->
+      <div class="org-loading" id="org-loading">
+        <div class="org-loading__spinner"></div>
+        <p>正在渲染頁面縮圖...</p>
+      </div>
+
+      <!-- Grid -->
+      <div class="org-grid" id="org-grid"></div>
+
+      <!-- Action Bar -->
+      <div class="action-bar">
+        <div class="action-bar__hint">
+          <span>↕️</span>
+          拖曳縮圖重排順序；點擊 🔄 按鈕旋轉單頁 90°
+        </div>
+        <div style="display:flex; align-items:center; gap:var(--sp-4); flex-wrap:wrap;">
+          <div class="setting-group">
+            <label for="output-name">輸出檔名：</label>
+            <input type="text" id="output-name" value="整理後文件" placeholder="輸出檔名">
+          </div>
+          <button class="btn btn--primary btn--lg" id="save-btn" type="button">
+            💾 儲存並下載
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Progress + Success -->
+    <div class="result-section">
+      <div class="progress-wrap" id="progress-wrap" style="display:none">
+        <p style="font-size:1.125rem; font-weight:600; margin-bottom:var(--sp-4)">
+          正在重組 PDF...
+        </p>
+        <div class="progress-bar-track">
+          <div class="progress-bar-fill" id="progress-fill"></div>
+        </div>
+        <p class="progress-text" id="progress-text">準備中...</p>
+      </div>
+
+      <div class="success-wrap" id="success-wrap">
+        <div class="success-icon">✅</div>
+        <h2 class="success-title">整理完成！</h2>
+        <p class="success-sub" id="success-desc">PDF 已成功重組</p>
+        <div style="display:flex; gap:var(--sp-3); justify-content:center; flex-wrap:wrap;">
+          <button class="btn btn--primary btn--lg" id="download-btn" type="button">
+            ⬇ 下載 PDF
+          </button>
+          <button class="btn btn--secondary btn--lg" id="restart-btn" type="button">
+            重新開始
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /organize-workspace -->
+</main>
+
+<footer class="footer">
+  <p class="footer__text">所有 PDF 處理皆在瀏覽器本機執行，不上傳伺服器 🔒</p>
+</footer>
+
+<!-- pdf-lib -->
+<script src="../js/lib/pdf-lib.min.js"></script>
+<script src="../js/lib/pdf.min.js"></script>
+<!-- SortableJS -->
+<script src="../js/lib/sortable.min.js"></script>
+<!-- Utils -->
+<script src="../js/utils.js"></script>
+
+<!-- PDF.js -->
+<script>
+const pdfjsLib = window.pdfjsLib || window['pdfjs-dist/build/pdf'];
+pdfjsLib.GlobalWorkerOptions.workerSrc = '../js/lib/pdf.worker.min.js';
+
+// ═══════════════════════════════════════════════════
+// ORGANIZE PDF — 主程式
+// ═══════════════════════════════════════════════════
+
+const fileInput      = document.getElementById('file-input');
+const dropzone       = document.getElementById('dropzone');
+const selectBtn      = document.getElementById('select-btn');
+const uploadArea     = document.getElementById('upload-area');
+const orgSection     = document.getElementById('org-section');
+const orgGrid        = document.getElementById('org-grid');
+const orgLoading     = document.getElementById('org-loading');
+const pageCountLabel = document.getElementById('page-count-label');
+const reuploadBtn    = document.getElementById('reupload-btn');
+const saveBtn        = document.getElementById('save-btn');
+const downloadBtn    = document.getElementById('download-btn');
+const restartBtn     = document.getElementById('restart-btn');
+const progressWrap   = document.getElementById('progress-wrap');
+const progressFill   = document.getElementById('progress-fill');
+const progressText   = document.getElementById('progress-text');
+const successWrap    = document.getElementById('success-wrap');
+const successDesc    = document.getElementById('success-desc');
+const outputName     = document.getElementById('output-name');
+const stepEls        = [
+  document.getElementById('step-1'),
+  document.getElementById('step-2'),
+  document.getElementById('step-3')
+];
+
+// ── State ──
+let currentFile  = null;
+let totalPages   = 0;
+let resultBlob   = null;
+// pageRotations: map of originalIndex (0-based) → cumulative rotation degrees
+let pageRotations = {};
+
+// ── SortableJS (initialised after section is shown) ──
+let sortableInstance = null;
+
+// ── Upload ──
+selectBtn.addEventListener('click', () => fileInput.click());
+
+fileInput.addEventListener('change', () => {
+  const file = fileInput.files[0];
+  if (!file) return;
+  if (file.type !== 'application/pdf') {
+    showToast('請選取 PDF 格式的檔案', 'error'); return;
+  }
+  loadPDF(file);
+  fileInput.value = '';
+});
+
+// ── Drag & Drop ──
+['dragenter', 'dragover'].forEach(evt => {
+  dropzone.addEventListener(evt, e => { e.preventDefault(); dropzone.classList.add('drag-over'); });
+});
+['dragleave', 'drop'].forEach(evt => {
+  dropzone.addEventListener(evt, e => { e.preventDefault(); dropzone.classList.remove('drag-over'); });
+});
+dropzone.addEventListener('drop', e => {
+  const files = [...e.dataTransfer.files].filter(f => f.type === 'application/pdf');
+  if (files.length) loadPDF(files[0]);
+  else showToast('請上傳 PDF 格式的檔案', 'error');
+});
+
+// ── Load PDF & Render Thumbnails ──
+async function loadPDF(file) {
+  currentFile   = file;
+  resultBlob    = null;
+  pageRotations = {};
+
+  uploadArea.style.display = 'none';
+  orgSection.style.display = 'block';
+  orgGrid.innerHTML        = '';
+  orgLoading.style.display = 'flex';
+
+  setStep(stepEls, 1);
+
+  try {
+    const buf    = await readFileAsArrayBuffer(file);
+    const pdfDoc = await pdfjsLib.getDocument({ data: buf }).promise;
+    totalPages   = pdfDoc.numPages;
+
+    pageCountLabel.textContent = `共 ${totalPages} 頁，拖曳縮圖可重新排列順序`;
+    orgLoading.style.display   = 'none';
+
+    for (let i = 1; i <= totalPages; i++) {
+      const canvas = await renderPageThumb(pdfDoc, i, 160);
+      canvas.className = 'org-item__thumb';
+
+      const rotBadge = document.createElement('div');
+      rotBadge.className = 'org-item__rot-badge';
+      rotBadge.textContent = '0°';
+
+      const footer = document.createElement('div');
+      footer.className = 'org-item__footer';
+
+      const pageNum = document.createElement('span');
+      pageNum.className = 'org-item__page-num';
+      pageNum.textContent = `第 ${i} 頁`;
+
+      const rotateBtn = document.createElement('button');
+      rotateBtn.className = 'org-item__rotate';
+      rotateBtn.title = '旋轉 90°';
+      rotateBtn.textContent = '🔄';
+      rotateBtn.type = 'button';
+
+      footer.appendChild(pageNum);
+      footer.appendChild(rotateBtn);
+
+      const item = document.createElement('div');
+      item.className = 'org-item';
+      item.dataset.origIdx = i - 1; // original 0-based page index
+      item.dataset.rotation = '0';
+
+      item.appendChild(canvas);
+      item.appendChild(rotBadge);
+      item.appendChild(footer);
+
+      rotateBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        rotatePage(item);
+      });
+
+      orgGrid.appendChild(item);
+    }
+
+    // Init SortableJS
+    if (sortableInstance) sortableInstance.destroy();
+    sortableInstance = Sortable.create(orgGrid, {
+      animation: 180,
+      ghostClass: 'sortable-ghost',
+      dragClass: 'sortable-drag',
+      onStart() { orgGrid.classList.add('dragging'); },
+      onEnd() {
+        orgGrid.classList.remove('dragging');
+        reindexPageNums();
+      }
+    });
+
+  } catch (err) {
+    orgLoading.style.display = 'none';
+    showToast('PDF 載入失敗：' + (err.message || '未知錯誤'), 'error');
+    console.error(err);
+    resetToUpload();
+  }
+}
+
+// ── Rotate Page ──
+function rotatePage(item) {
+  const origIdx    = parseInt(item.dataset.origIdx, 10);
+  const curRot     = parseInt(item.dataset.rotation, 10) || 0;
+  const newRot     = (curRot + 90) % 360;
+
+  item.dataset.rotation = newRot;
+  pageRotations[origIdx] = newRot;
+
+  // Rotate the canvas visually
+  const canvas = item.querySelector('.org-item__thumb');
+  if (canvas) {
+    canvas.style.transform       = `rotate(${newRot}deg)`;
+    canvas.style.transformOrigin = 'center center';
+    // Adjust wrapper height for 90/270 rotations to avoid clipping
+    if (newRot === 90 || newRot === 270) {
+      const w = canvas.offsetWidth;
+      const h = canvas.offsetHeight;
+      canvas.style.marginTop    = `${(w - h) / 2}px`;
+      canvas.style.marginBottom = `${(w - h) / 2}px`;
+    } else {
+      canvas.style.marginTop    = '';
+      canvas.style.marginBottom = '';
+    }
+  }
+
+  // Update badge
+  const badge = item.querySelector('.org-item__rot-badge');
+  if (badge) {
+    badge.textContent = `${newRot}°`;
+    item.classList.toggle('rotated', newRot !== 0);
+  }
+}
+
+// ── Reindex page numbers after drag ──
+function reindexPageNums() {
+  orgGrid.querySelectorAll('.org-item').forEach((item, i) => {
+    const numEl = item.querySelector('.org-item__page-num');
+    if (numEl) numEl.textContent = `第 ${i + 1} 頁`;
+  });
+}
+
+// ── Re-upload ──
+reuploadBtn.addEventListener('click', resetToUpload);
+
+function resetToUpload() {
+  currentFile   = null;
+  totalPages    = 0;
+  resultBlob    = null;
+  pageRotations = {};
+  orgGrid.innerHTML = '';
+  if (sortableInstance) { sortableInstance.destroy(); sortableInstance = null; }
+  orgSection.style.display   = 'none';
+  uploadArea.style.display   = 'block';
+  progressWrap.style.display = 'none';
+  successWrap.style.display  = 'none';
+  setStep(stepEls, 0);
+}
+
+// ── Save ──
+saveBtn.addEventListener('click', async () => {
+  await doOrganize();
+});
+
+async function doOrganize() {
+  // Collect ordered original indices from DOM
+  const items = [...orgGrid.querySelectorAll('.org-item')];
+  const orderedOrigIndices = items.map(item => parseInt(item.dataset.origIdx, 10));
+  const rotations = items.map(item => parseInt(item.dataset.rotation, 10) || 0);
+
+  orgSection.style.display   = 'none';
+  progressWrap.style.display = 'block';
+  successWrap.style.display  = 'none';
+  setStep(stepEls, 2);
+
+  try {
+    const { PDFDocument, degrees } = PDFLib;
+
+    setProgress(progressFill, progressText, 10, '讀取 PDF...');
+    const buf    = await readFileAsArrayBuffer(currentFile);
+    const srcDoc = await PDFDocument.load(buf, { ignoreEncryption: true });
+    const newDoc = await PDFDocument.create();
+
+    setProgress(progressFill, progressText, 30, '重新排列頁面...');
+    const copiedPages = await newDoc.copyPages(srcDoc, orderedOrigIndices);
+
+    setProgress(progressFill, progressText, 60, '套用旋轉...');
+    copiedPages.forEach((page, idx) => {
+      newDoc.addPage(page);
+      const rot = rotations[idx];
+      if (rot !== 0) {
+        page.setRotation(degrees(rot));
+      }
+    });
+
+    setProgress(progressFill, progressText, 88, '正在儲存...');
+    const bytes = await newDoc.save();
+    resultBlob  = new Blob([bytes], { type: 'application/pdf' });
+
+    setProgress(progressFill, progressText, 100, '完成！');
+
+    // Count how many pages were rotated
+    const rotatedCount = rotations.filter(r => r !== 0).length;
+
+    setTimeout(() => {
+      progressWrap.style.display = 'none';
+      successWrap.style.display  = 'block';
+      const descParts = [`共 ${orderedOrigIndices.length} 頁`];
+      if (rotatedCount > 0) descParts.push(`${rotatedCount} 頁已旋轉`);
+      successDesc.textContent = descParts.join('，');
+      setStep(stepEls, 3);
+    }, 400);
+
+  } catch (err) {
+    progressWrap.style.display = 'none';
+    orgSection.style.display   = 'block';
+    showToast('處理失敗：' + (err.message || '未知錯誤'), 'error');
+    console.error(err);
+    setStep(stepEls, 1);
+  }
+}
+
+// ── Download ──
+downloadBtn.addEventListener('click', () => {
+  if (!resultBlob) return;
+  const name = (outputName.value.trim() || '整理後文件') + '.pdf';
+  downloadBlob(resultBlob, name);
+  showToast('✅ 下載成功！', 'success');
+});
+
+// ── Restart ──
+restartBtn.addEventListener('click', () => {
+  successWrap.style.display  = 'none';
+  progressWrap.style.display = 'none';
+  resetToUpload();
+  showToast('已重置，可重新上傳 PDF', 'info');
+});
+</script>
+</body>
+</html>

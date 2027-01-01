@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PDF 編輯器 — 個人專屬 PDF 工具箱</title>
+  <meta name="description" content="免費、快速、安全的 PDF 工具箱。合併、拆分、壓縮、旋轉、轉換 PDF，所有處理皆在瀏覽器本機完成，不上傳任何檔案。">
+  <link rel="stylesheet" href="index.css">
+</head>
+<body>
+
+<!-- Background Mesh -->
+<div class="bg-mesh"></div>
+
+<!-- ── Navigation ── -->
+<nav class="navbar" id="navbar">
+  <div class="navbar__inner">
+    <a href="index.html" class="navbar__brand" id="brand-logo">
+      <div class="navbar__brand-icon">📄</div>
+      <span class="navbar__brand-name">PDF 編輯器</span>
+    </a>
+
+    <div class="navbar__links" id="navbar-links">
+      <a href="#tools" class="navbar__link">工具總覽</a>
+      <a href="#organize" class="navbar__link">整理 PDF</a>
+      <a href="#optimize" class="navbar__link">優化 PDF</a>
+      <a href="#convert" class="navbar__link">格式轉換</a>
+      <a href="#security" class="navbar__link">安全性</a>
+    </div>
+
+    <button class="navbar__toggle" id="nav-toggle" aria-label="開啟選單">
+      <span></span><span></span><span></span>
+    </button>
+  </div>
+</nav>
+
+<!-- Mobile Nav -->
+<div class="navbar__mobile" id="mobile-nav">
+  <a href="#tools"    class="navbar__link">工具總覽</a>
+  <a href="#organize" class="navbar__link">整理 PDF</a>
+  <a href="#optimize" class="navbar__link">優化 PDF</a>
+  <a href="#convert"  class="navbar__link">格式轉換</a>
+  <a href="#security" class="navbar__link">安全性</a>
+</div>
+
+<!-- ── Main ── -->
+<main class="main">
+
+  <!-- Hero -->
+  <section class="hero" id="home">
+    <div class="hero__badge">
+      <span class="hero__badge-dot"></span>
+      完全免費 · 瀏覽器本機處理 · 不上傳伺服器
+    </div>
+    <h1 class="hero__title">
+      <span class="hero__title-main">個人專屬</span>
+      <span class="hero__title-accent">PDF 工具箱</span>
+    </h1>
+    <p class="hero__subtitle">
+      合併、拆分、壓縮、旋轉、轉換 PDF — 所有操作皆在您的瀏覽器本機完成，
+      無需上傳任何檔案，完整保護您的個人隱私。
+    </p>
+    <div class="hero__stats">
+      <div class="hero__stat">
+        <div class="hero__stat-num">13+</div>
+        <div class="hero__stat-label">PDF 工具</div>
+      </div>
+      <div class="hero__stat">
+        <div class="hero__stat-num">100%</div>
+        <div class="hero__stat-label">本機處理</div>
+      </div>
+      <div class="hero__stat">
+        <div class="hero__stat-num">20MB+</div>
+        <div class="hero__stat-label">大檔支援</div>
+      </div>
+      <div class="hero__stat">
+        <div class="hero__stat-num">免費</div>
+        <div class="hero__stat-label">永久免費</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Features Strip -->
+  <div class="features-strip">
+    <div class="features-strip__inner">
+      <div class="feature-item">
+        <div class="feature-item__icon">🔒</div>
+        <span>所有操作皆在瀏覽器本機執行，不上傳伺服器</span>
+      </div>
+      <div class="feature-item">
+        <div class="feature-item__icon">⚡</div>
+        <span>支援 20MB 以上大型 PDF 快速處理</span>
+      </div>
+      <div class="feature-item">
+        <div class="feature-item__icon">🎯</div>
+        <span>直覺拖曳操作，三步驟即可完成</span>
+      </div>
+      <div class="feature-item">
+        <div class="feature-item__icon">💻</div>
+        <span>純網頁應用，免安裝，開啟即用</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Filter Tabs -->
+  <section class="filter-section" id="tools">
+    <div class="filter-tabs" id="filter-tabs">
+      <button class="filter-tab active" data-filter="all" id="tab-all">
+        全部工具
+      </button>
+      <button class="filter-tab" data-filter="organize" id="tab-organize">
+        <span class="filter-tab__dot" style="background:#EE6C4D"></span>
+        整理 PDF
+      </button>
+      <button class="filter-tab" data-filter="optimize" id="tab-optimize">
+        <span class="filter-tab__dot" style="background:#8FBC5D"></span>
+        優化 PDF
+      </button>
+      <button class="filter-tab" data-filter="convert" id="tab-convert">
+        <span class="filter-tab__dot" style="background:#5F83C6"></span>
+        格式轉換
+      </button>
+      <button class="filter-tab" data-filter="edit" id="tab-edit">
+        <span class="filter-tab__dot" style="background:#A78BFA"></span>
+        編輯 PDF
+      </button>
+      <button class="filter-tab" data-filter="security" id="tab-security">
+        <span class="filter-tab__dot" style="background:#F59E0B"></span>
+        安全性
+      </button>
+    </div>
+  </section>
+
+  <!-- Tools Grid -->
+  <section class="tools-section">
+    <div class="tools-grid" id="tools-grid">
+
+      <!-- ── 整理 PDF ── -->
+      <a href="pages/merge.html" class="tool-card" data-cat="organize" id="card-merge">
+        <div class="tool-card__icon">🔗</div>
+        <div class="tool-card__body">
+          <h3 class="tool-card__title">合併 PDF</h3>
+          <p class="tool-card__desc">將多個 PDF 合併為單一檔案，可拖曳調整順序。</p>
+          <span class="tool-card__tag">整理</span>
+        </div>
+      </a>
+
+      <a href="pages/split.html" class="tool-card" data-cat="organize" id="card-split">
+        <div class="tool-card__icon">✂️</div>
+        <div class="tool-card__body">
+          <h3 class="tool-card__title">拆分 PDF</h3>
+          <p class="tool-card__desc">按頁面範圍拆分 PDF，或將每頁各存為獨立檔案。</p>
+          <span class="tool-card__tag">整理</span>
+        </div>
+      </a>
+
+      <a href="pages/extract.html" class="tool-card" data-cat="organize" id="card-extract">
+        <div class="tool-card__icon">📤</div>
+        <div class="tool-card__body">
+          <h3 class="tool-card__title">提取頁面</h3>
+          <p class="tool-card__desc">選取特定頁面，另存為新的 PDF 檔案。</p>
+          <span class="tool-card__tag">整理</span>
+        </div>
+      </a>
+
+      <a href="pages/remove.html" class="tool-card" data-cat="organize" id="card-remove">
+        <div class="tool-card__icon">🗑️</div>
+        <div class="tool-card__body">
+          <h3 class="tool-card__title">移除頁面</h3>
+          <p class="tool-card__desc">勾選並刪除不需要的頁面，快速整理 PDF 內容。</p>
+          <span class="tool-card__tag">整理</span>
+        </div>
+      </a>
+
+      <a href="pages/organize.html" class="tool-card" data-cat="organize" id="card-organize">
+        <div class="tool-card__icon">🔀</div>
+        <div class="tool-card__body">
+          <h3 class="tool-card__title">整理 PDF</h3>
+          <p class="tool-card__desc">顯示所有頁面縮圖，拖曳即可重新排列頁面順序。</p>
+          <span class="tool-card__tag">整理</span>
+        </div>
+      </a>
+
+      <a href="pages/rotate.html" class="tool-card" data-cat="organize" id="card-rotate">
+        <div class="tool-card__icon">🔄</div>
+        <div class="tool-card__body">
+          <h3 class="tool-card__title">旋轉 PDF</h3>
+          <p class="tool-card__desc">旋轉單頁或全部頁面，支援 90°、180°、270° 旋轉。</p>
+          <span class="tool-card__tag">整理</span>
+        </div>
+      </a>
+
+      <!-- ── 優化 PDF ── -->
+      <a href="pages/compress.html" class="tool-card" data-cat="optimize" id="card-compress">
+        <div class="tool-card__icon">📦</div>
+        <div class="tool-card__body">
+          <h3 class="tool-card__title">壓縮 PDF</h3>
+          <p class="tool-card__desc">縮小 PDF 檔案大小，同時保持最佳可讀品質。</p>
+          <span class="tool-card__tag">優化</span>
+        </div>
+      </a>
+
+      <!-- ── 格式轉換 ── -->
+      <a href="pages/pdf-to-jpg.html" class="tool-card" data-cat="convert" id="card-pdf2jpg">
+        <div class="tool-card__icon">🖼️</div>
+        <div class="tool-card__body">
+          <h3 class="tool-card__title">PDF 轉 JPG</h3>
+          <p class="tool-card__desc">將 PDF 每頁轉換為高品質 JPG 圖片，支援批次下載。</p>
+          <span class="tool-card__tag">轉換</span>
+        </div>
+      </a>
+
+      <a href="pages/jpg-to-pdf.html" class="tool-card" data-cat="convert" id="card-jpg2pdf">
+        <div class="tool-card__icon">📸</div>
+        <div class="tool-card__body">
+          <h3 class="tool-card__title">JPG 轉 PDF</h3>
+          <p class="tool-card__desc">將多張圖片合併轉換為單一 PDF 檔案，可調整順序。</p>
+          <span class="tool-card__tag">轉換</span>
+        </div>
+      </a>
+
+      <!-- ── 編輯 PDF ── -->
+      <a href="pages/pagenumber.html" class="tool-card" data-cat="edit" id="card-pagenumber">
+        <div class="tool-card__icon">🔢</div>
+        <div class="tool-card__body">
+          <h3 class="tool-card__title">添加頁碼</h3>
+          <p class="tool-card__desc">為 PDF 添加頁碼，可自訂位置、格式與起始編號。</p>
+          <span class="tool-card__tag">編輯</span>
+        </div>
+      </a>
+
+      <a href="pages/watermark.html" class="tool-card" data-cat="edit" id="card-watermark">
+        <div class="tool-card__icon">💧</div>
+        <div class="tool-card__body">
+          <h3 class="tool-card__title">添加浮水印</h3>
+          <p class="tool-card__desc">為 PDF 添加文字或圖片浮水印，可調整透明度與位置。</p>
+          <span class="tool-card__tag">編輯</span>
+        </div>
+      </a>
+
+      <!-- ── 安全性 ── -->
+      <a href="pages/protect.html" class="tool-card" data-cat="security" id="card-protect">
+        <div class="tool-card__icon">🔐</div>
+        <div class="tool-card__body">
+          <h3 class="tool-card__title">PDF 加密</h3>
+          <p class="tool-card__desc">為 PDF 設定密碼保護，防止未授權人員開啟或複製。</p>
+          <span class="tool-card__tag">安全性</span>
+        </div>
+      </a>
+
+      <a href="pages/unlock.html" class="tool-card" data-cat="security" id="card-unlock">
+        <div class="tool-card__icon">🔓</div>
+        <div class="tool-card__body">
+          <h3 class="tool-card__title">PDF 解鎖</h3>
+          <p class="tool-card__desc">輸入已知密碼以移除 PDF 的密碼保護限制。</p>
+          <span class="tool-card__tag">安全性</span>
+        </div>
+      </a>
+
+      <!-- ── PDF 簽名 ── -->
+      <a href="pages/sign.html" class="tool-card" data-cat="edit" id="card-sign">
+        <div class="tool-card__icon">✍️</div>
+        <div class="tool-card__body">
+          <h3 class="tool-card__title">PDF 簽名</h3>
+          <p class="tool-card__desc">線上繪製或上傳去背簽名檔，拖曳擺放於文件中下載。</p>
+          <span class="tool-card__tag">編輯</span>
+        </div>
+      </a>
+
+      <!-- ── LINE 影片轉檔（Phase 0 測試入口） ── -->
+      <a href="phase0-line-video-test/index.html" class="tool-card" data-cat="convert" id="card-line-video">
+        <div class="tool-card__icon">🎬</div>
+        <div class="tool-card__body">
+          <h3 class="tool-card__title">LINE 影片轉檔（Phase 0）</h3>
+          <p class="tool-card__desc">點擊進入 Phase 0 獨立離線測試頁，進行對照分析與電腦版 LINE 轉檔驗證。</p>
+          <span class="tool-card__tag">轉換 · 測試版</span>
+        </div>
+      </a>
+
+    </div>
+  </section>
+
+</main>
+
+<!-- Footer -->
+<footer class="footer">
+  <p class="footer__text">
+    PDF 編輯器 — 個人版 &nbsp;·&nbsp;
+    所有 PDF 處理皆在瀏覽器本機執行，檔案不會上傳至任何伺服器 🔒
+  </p>
+</footer>
+
+<script>
+// ── 漢堡選單 ──
+const navToggle = document.getElementById('nav-toggle');
+const mobileNav = document.getElementById('mobile-nav');
+
+navToggle.addEventListener('click', () => {
+  const isOpen = mobileNav.classList.toggle('open');
+  navToggle.setAttribute('aria-expanded', isOpen);
+  const spans = navToggle.querySelectorAll('span');
+  if (isOpen) {
+    spans[0].style.transform = 'translateY(7px) rotate(45deg)';
+    spans[1].style.opacity = '0';
+    spans[2].style.transform = 'translateY(-7px) rotate(-45deg)';
+  } else {
+    spans.forEach(s => { s.style.transform = ''; s.style.opacity = ''; });
+  }
+});
+
+// Close mobile nav on link click
+mobileNav.querySelectorAll('a').forEach(a => {
+  a.addEventListener('click', () => {
+    mobileNav.classList.remove('open');
+    navToggle.querySelectorAll('span').forEach(s => {
+      s.style.transform = ''; s.style.opacity = '';
+    });
+  });
+});
+
+// ── Navbar scroll effect ──
+const navbar = document.getElementById('navbar');
+window.addEventListener('scroll', () => {
+  if (window.scrollY > 20) {
+    navbar.style.borderBottomColor = 'rgba(255,255,255,0.06)';
+  } else {
+    navbar.style.borderBottomColor = '';
+  }
+}, { passive: true });
+
+// ── Filter Tabs ──
+const filterTabs  = document.querySelectorAll('.filter-tab');
+const toolCards   = document.querySelectorAll('.tool-card');
+
+filterTabs.forEach(tab => {
+  tab.addEventListener('click', () => {
+    // update active tab
+    filterTabs.forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+
+    const filter = tab.dataset.filter;
+
+    toolCards.forEach((card, i) => {
+      const cat = card.dataset.cat;
+      const show = filter === 'all' || cat === filter;
+      if (show) {
+        card.classList.remove('hidden');
+        card.style.animationDelay = (i * 0.03) + 's';
+      } else {
+        card.classList.add('hidden');
+      }
+    });
+  });
+});
+
+// ── Animate cards on scroll (Intersection Observer) ──
+const observer = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      entry.target.style.opacity = '1';
+      observer.unobserve(entry.target);
+    }
+  });
+}, { threshold: 0.1 });
+
+toolCards.forEach(card => observer.observe(card));
+
+// ── Smooth scroll for anchor links ──
+document.querySelectorAll('a[href^="#"]').forEach(a => {
+  a.addEventListener('click', e => {
+    const target = document.querySelector(a.getAttribute('href'));
+    if (target) {
+      e.preventDefault();
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  });
+});
+</script>
+
+</body>
+</html>

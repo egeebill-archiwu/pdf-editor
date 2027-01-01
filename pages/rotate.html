@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>旋轉 PDF — PDF 編輯器</title>
+  <meta name="description" content="旋轉 PDF 頁面，支援全部頁面旋轉或個別頁面旋轉，完全在瀏覽器本機執行。">
+  <link rel="stylesheet" href="../index.css">
+  <style>
+    /* ── Tool-specific ── */
+    .rotate-workspace {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 0 var(--sp-6) var(--sp-20);
+    }
+
+    /* Mode selector */
+    .mode-bar {
+      display: flex;
+      gap: var(--sp-3);
+      margin-bottom: var(--sp-6);
+      flex-wrap: wrap;
+    }
+
+    .mode-btn {
+      flex: 1;
+      min-width: 180px;
+      padding: var(--sp-4) var(--sp-5);
+      border: 2px solid var(--clr-border);
+      border-radius: var(--r-lg);
+      background: var(--clr-bg-2);
+      color: var(--clr-text);
+      font-size: 0.9rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: border-color var(--dur-fast), background var(--dur-fast), color var(--dur-fast);
+      text-align: center;
+      font-family: inherit;
+    }
+
+    .mode-btn:hover { border-color: var(--clr-border-hov); }
+
+    .mode-btn.active {
+      border-color: var(--clr-primary);
+      background: rgba(238,108,77,0.08);
+      color: var(--clr-primary);
+    }
+
+    .mode-btn .mode-icon { font-size: 1.4rem; display: block; margin-bottom: 4px; }
+
+    /* Angle selector */
+    .angle-group {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-3);
+      flex-wrap: wrap;
+      margin-bottom: var(--sp-5);
+    }
+
+    .angle-label {
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: var(--clr-text-2);
+    }
+
+    .angle-btns {
+      display: flex;
+      gap: var(--sp-2);
+      flex-wrap: wrap;
+    }
+
+    .angle-opt {
+      padding: var(--sp-2) var(--sp-4);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--r-full);
+      background: var(--clr-bg-3);
+      color: var(--clr-text-2);
+      font-size: 0.82rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all var(--dur-fast);
+      font-family: inherit;
+    }
+
+    .angle-opt:hover { border-color: var(--clr-border-hov); color: var(--clr-text); }
+
+    .angle-opt.selected {
+      border-color: var(--clr-primary);
+      background: rgba(238,108,77,0.12);
+      color: var(--clr-primary);
+    }
+
+    /* Page grid */
+    .page-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: var(--sp-4);
+      margin-bottom: var(--sp-6);
+    }
+
+    .page-card {
+      border: 1px solid var(--clr-border);
+      border-radius: var(--r-md);
+      background: var(--clr-bg-2);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: border-color var(--dur-fast), box-shadow var(--dur-fast);
+    }
+
+    .page-card:hover { border-color: var(--clr-border-hov); box-shadow: var(--shadow-sm); }
+
+    .page-card__thumb-wrap {
+      width: 100%;
+      aspect-ratio: 3/4;
+      background: var(--clr-bg-3);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .page-card__thumb-wrap canvas {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      transition: transform 0.35s ease;
+      transform-origin: center center;
+    }
+
+    .page-card__footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 8px;
+      border-top: 1px solid var(--clr-border);
+      font-size: 0.72rem;
+      color: var(--clr-text-2);
+    }
+
+    .page-card__num { font-weight: 600; }
+
+    .page-card__rot-btn {
+      background: none;
+      border: 1px solid var(--clr-border);
+      border-radius: var(--r-sm);
+      color: var(--clr-text-2);
+      font-size: 0.8rem;
+      width: 28px;
+      height: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all var(--dur-fast);
+    }
+
+    .page-card__rot-btn:hover {
+      border-color: var(--clr-primary);
+      color: var(--clr-primary);
+      background: rgba(238,108,77,0.08);
+    }
+
+    .page-card__deg {
+      font-size: 0.7rem;
+      color: var(--clr-primary);
+      font-weight: 600;
+    }
+
+    /* Loading skeleton */
+    .thumb-skeleton {
+      width: 90%;
+      height: 80%;
+      background: linear-gradient(90deg, var(--clr-bg-3) 25%, var(--clr-border) 50%, var(--clr-bg-3) 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.4s infinite;
+      border-radius: var(--r-sm);
+    }
+
+    @keyframes shimmer {
+      0%   { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    /* Action Bar */
+    .action-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--sp-4);
+      margin-top: var(--sp-6);
+      padding: var(--sp-5) var(--sp-6);
+      background: var(--clr-bg-2);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--r-xl);
+      flex-wrap: wrap;
+    }
+
+    .action-bar__hint {
+      font-size: 0.875rem;
+      color: var(--clr-text-2);
+      display: flex;
+      align-items: center;
+      gap: var(--sp-2);
+    }
+
+    .action-bar__hint span { font-size: 1.2rem; }
+
+    .setting-group {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-2);
+      font-size: 0.875rem;
+      color: var(--clr-text-2);
+    }
+
+    .setting-group label { font-weight: 500; }
+
+    .setting-group input[type="text"] {
+      background: var(--clr-bg-3);
+      border: 1px solid var(--clr-border);
+      color: var(--clr-text);
+      padding: var(--sp-2) var(--sp-3);
+      border-radius: var(--r-sm);
+      font-size: 0.875rem;
+      font-family: inherit;
+      width: 180px;
+      transition: border-color var(--dur-fast);
+    }
+
+    .setting-group input[type="text"]:focus {
+      outline: none;
+      border-color: var(--clr-primary);
+    }
+
+    .result-section { margin-top: var(--sp-8); }
+
+    #panel-all, #panel-individual { display: none; }
+    #panel-all.active, #panel-individual.active { display: block; }
+  </style>
+</head>
+<body>
+
+<div class="bg-mesh"></div>
+
+<!-- Nav -->
+<nav class="navbar">
+  <div class="navbar__inner">
+    <a href="../index.html" class="navbar__brand">
+      <div class="navbar__brand-icon">📄</div>
+      <span class="navbar__brand-name">PDF 編輯器</span>
+    </a>
+  </div>
+</nav>
+
+<main class="main tool-page">
+
+  <!-- Tool Header -->
+  <header class="tool-header">
+    <a href="../index.html" class="tool-header__back">← 返回工具列表</a>
+    <div class="tool-header__icon">🔄</div>
+    <h1 class="tool-header__title">旋轉 PDF</h1>
+    <p class="tool-header__desc">旋轉全部或特定頁面，即時預覽旋轉效果。</p>
+
+    <!-- Steps -->
+    <div class="steps" id="steps">
+      <div class="step active" id="step-1">
+        <span class="step__num">1</span>
+        <span>上傳檔案</span>
+      </div>
+      <div class="step-sep"></div>
+      <div class="step" id="step-2">
+        <span class="step__num">2</span>
+        <span>設定旋轉</span>
+      </div>
+      <div class="step-sep"></div>
+      <div class="step" id="step-3">
+        <span class="step__num">3</span>
+        <span>下載</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Workspace -->
+  <div class="rotate-workspace">
+
+    <!-- Upload Area -->
+    <div id="upload-area">
+      <div class="dropzone" id="dropzone">
+        <span class="dropzone__icon">📂</span>
+        <h2 class="dropzone__title">拖曳 PDF 至此</h2>
+        <p class="dropzone__sub">或點擊下方按鈕選取 PDF 檔案</p>
+        <button class="btn btn--primary" id="select-btn" type="button">選取 PDF 檔案</button>
+        <input type="file" id="file-input" accept=".pdf,application/pdf" style="display:none">
+      </div>
+    </div>
+
+    <!-- Edit Section -->
+    <div id="edit-section" style="display:none">
+
+      <!-- Mode Selector -->
+      <div class="mode-bar">
+        <button class="mode-btn active" id="mode-all" type="button">
+          <span class="mode-icon">↺</span>
+          旋轉全部頁面
+        </button>
+        <button class="mode-btn" id="mode-individual" type="button">
+          <span class="mode-icon">☰</span>
+          個別頁面旋轉
+        </button>
+      </div>
+
+      <!-- Panel: Rotate All -->
+      <div id="panel-all" class="active">
+        <div class="angle-group">
+          <span class="angle-label">旋轉角度：</span>
+          <div class="angle-btns">
+            <button class="angle-opt" data-deg="90" type="button">↻ 90°（向右）</button>
+            <button class="angle-opt selected" data-deg="180" type="button">↕ 180°</button>
+            <button class="angle-opt" data-deg="270" type="button">↺ 270°</button>
+            <button class="angle-opt" data-deg="-90" type="button">↺ -90°（向左）</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Panel: Individual -->
+      <div id="panel-individual">
+        <p style="font-size:0.85rem; color:var(--clr-text-2); margin-bottom:var(--sp-4);">
+          💡 點擊每頁下方的旋轉按鈕，每按一次旋轉 90°，縮圖即時預覽。
+        </p>
+      </div>
+
+      <!-- Page Grid -->
+      <div class="page-grid" id="page-grid"></div>
+
+      <!-- Action Bar -->
+      <div class="action-bar">
+        <div class="action-bar__hint">
+          <span>🔄</span>
+          <span id="page-count-hint">已載入頁面</span>
+        </div>
+        <div class="setting-group">
+          <label for="output-name">輸出檔名：</label>
+          <input type="text" id="output-name" value="旋轉後文件" placeholder="輸出檔名">
+        </div>
+        <button class="btn btn--primary btn--lg" id="rotate-btn" type="button">
+          🔄 套用旋轉並下載
+        </button>
+      </div>
+    </div>
+
+    <!-- Progress & Result -->
+    <div class="result-section">
+      <div class="progress-wrap" id="progress-wrap" style="display:none">
+        <p style="font-size:1.125rem; font-weight:600; margin-bottom:var(--sp-4)">正在處理 PDF...</p>
+        <div class="progress-bar-track">
+          <div class="progress-bar-fill" id="progress-fill"></div>
+        </div>
+        <p class="progress-text" id="progress-text">準備中...</p>
+      </div>
+
+      <div class="success-wrap" id="success-wrap">
+        <div class="success-icon">✅</div>
+        <h2 class="success-title">旋轉完成！</h2>
+        <p class="success-sub" id="success-desc">PDF 已成功旋轉</p>
+        <div style="display:flex; gap:var(--sp-3); justify-content:center; flex-wrap:wrap;">
+          <button class="btn btn--primary btn--lg" id="download-btn" type="button">
+            ⬇ 下載 PDF
+          </button>
+          <button class="btn btn--secondary btn--lg" id="restart-btn" type="button">
+            重新開始
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /rotate-workspace -->
+</main>
+
+<footer class="footer">
+  <p class="footer__text">所有 PDF 處理皆在瀏覽器本機執行，不上傳伺服器 🔒</p>
+</footer>
+
+<!-- pdf-lib -->
+<script src="../js/lib/pdf-lib.min.js"></script>
+<script src="../js/lib/pdf.min.js"></script>
+<!-- Utils -->
+<script src="../js/utils.js"></script>
+
+<script>
+const pdfjsLib = window.pdfjsLib || window['pdfjs-dist/build/pdf'];
+pdfjsLib.GlobalWorkerOptions.workerSrc = '../js/lib/pdf.worker.min.js';
+
+// ═══════════════════════════════════════════════════
+// ROTATE PDF — 主程式
+// ═══════════════════════════════════════════════════
+
+const fileInput    = document.getElementById('file-input');
+const dropzone     = document.getElementById('dropzone');
+const selectBtn    = document.getElementById('select-btn');
+const uploadArea   = document.getElementById('upload-area');
+const editSection  = document.getElementById('edit-section');
+const pageGrid     = document.getElementById('page-grid');
+const rotateBtn    = document.getElementById('rotate-btn');
+const downloadBtn  = document.getElementById('download-btn');
+const restartBtn   = document.getElementById('restart-btn');
+const progressWrap = document.getElementById('progress-wrap');
+const progressFill = document.getElementById('progress-fill');
+const progressText = document.getElementById('progress-text');
+const successWrap  = document.getElementById('success-wrap');
+const successDesc  = document.getElementById('success-desc');
+const outputName   = document.getElementById('output-name');
+const panelAll     = document.getElementById('panel-all');
+const panelIndiv   = document.getElementById('panel-individual');
+const modeAllBtn   = document.getElementById('mode-all');
+const modeIndivBtn = document.getElementById('mode-individual');
+const pageCountHint = document.getElementById('page-count-hint');
+
+const stepEls = [
+  document.getElementById('step-1'),
+  document.getElementById('step-2'),
+  document.getElementById('step-3')
+];
+
+// ── State ──
+let pdfFile      = null;
+let pdfDoc       = null;
+let totalPages   = 0;
+let pageRotations = [];
+let selectedAngle = 180;
+let currentMode  = 'all';
+let resultBlob   = null;
+
+// ── Mode switching ──
+modeAllBtn.addEventListener('click', () => switchMode('all'));
+modeIndivBtn.addEventListener('click', () => switchMode('individual'));
+
+function switchMode(mode) {
+  currentMode = mode;
+  modeAllBtn.classList.toggle('active', mode === 'all');
+  modeIndivBtn.classList.toggle('active', mode === 'individual');
+  panelAll.classList.toggle('active', mode === 'all');
+  panelIndiv.classList.toggle('active', mode === 'individual');
+  pageGrid.querySelectorAll('.page-card__rot-btn').forEach(btn => {
+    btn.style.display = mode === 'individual' ? 'flex' : 'none';
+  });
+  pageGrid.querySelectorAll('.page-card__deg').forEach(el => {
+    el.style.display = mode === 'individual' ? 'block' : 'none';
+  });
+}
+
+// ── Angle selection ──
+document.querySelectorAll('.angle-opt').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.angle-opt').forEach(b => b.classList.remove('selected'));
+    btn.classList.add('selected');
+    selectedAngle = parseInt(btn.dataset.deg);
+  });
+});
+
+// ── File input ──
+selectBtn.addEventListener('click', () => fileInput.click());
+
+fileInput.addEventListener('change', () => {
+  const file = fileInput.files[0];
+  if (file) loadFile(file);
+  fileInput.value = '';
+});
+
+// ── Drag & Drop ──
+['dragenter', 'dragover'].forEach(evt => {
+  dropzone.addEventListener(evt, e => { e.preventDefault(); dropzone.classList.add('drag-over'); });
+});
+['dragleave', 'drop'].forEach(evt => {
+  dropzone.addEventListener(evt, e => { e.preventDefault(); dropzone.classList.remove('drag-over'); });
+});
+dropzone.addEventListener('drop', e => {
+  const files = [...e.dataTransfer.files].filter(f => f.type === 'application/pdf');
+  if (files.length) loadFile(files[0]);
+  else showToast('請上傳 PDF 格式的檔案', 'error');
+});
+
+// ── Load file ──
+async function loadFile(file) {
+  pdfFile = file;
+  uploadArea.style.display = 'none';
+  editSection.style.display = 'block';
+  setStep(stepEls, 1);
+
+  const buf = await readFileAsArrayBuffer(file);
+  pdfDoc = await pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise;
+  totalPages = pdfDoc.numPages;
+  pageRotations = new Array(totalPages).fill(0);
+
+  pageCountHint.textContent = `共 ${totalPages} 頁`;
+
+  pageGrid.innerHTML = '';
+  for (let i = 1; i <= totalPages; i++) {
+    const card = createPageCard(i);
+    pageGrid.appendChild(card);
+    renderThumb(card, i);
+  }
+  switchMode('all');
+}
+
+// ── Create page card ──
+function createPageCard(pageNum) {
+  const card = document.createElement('div');
+  card.className = 'page-card';
+  card.dataset.page = pageNum;
+  card.innerHTML = `
+    <div class="page-card__thumb-wrap" id="thumb-wrap-${pageNum}">
+      <div class="thumb-skeleton"></div>
+    </div>
+    <div class="page-card__footer">
+      <span class="page-card__num">第 ${pageNum} 頁</span>
+      <span class="page-card__deg" style="display:none">+0°</span>
+      <button class="page-card__rot-btn" title="向右旋轉 90°" data-page="${pageNum}" style="display:none" type="button">↻</button>
+    </div>
+  `;
+  card.querySelector('.page-card__rot-btn').addEventListener('click', () => rotatePageIndiv(pageNum));
+  return card;
+}
+
+// ── Render thumbnail ──
+async function renderThumb(card, pageNum) {
+  const wrap = card.querySelector(`#thumb-wrap-${pageNum}`);
+  try {
+    const canvas = await renderPageThumb(pdfDoc, pageNum, 150);
+    wrap.innerHTML = '';
+    canvas.style.transition = 'transform 0.35s ease';
+    wrap.appendChild(canvas);
+  } catch (e) {
+    wrap.innerHTML = '<span style="color:var(--clr-text-3);font-size:0.75rem">無法預覽</span>';
+  }
+}
+
+// ── Individual rotation ──
+function rotatePageIndiv(pageNum) {
+  pageRotations[pageNum - 1] = (pageRotations[pageNum - 1] + 90) % 360;
+  const deg = pageRotations[pageNum - 1];
+
+  const wrap = document.getElementById(`thumb-wrap-${pageNum}`);
+  if (wrap) {
+    const canvas = wrap.querySelector('canvas');
+    if (canvas) {
+      if (deg === 90 || deg === 270) {
+        canvas.style.transform = `rotate(${deg}deg) scale(0.75)`;
+      } else {
+        canvas.style.transform = `rotate(${deg}deg)`;
+      }
+    }
+  }
+
+  const card = pageGrid.querySelector(`[data-page="${pageNum}"]`);
+  if (card) {
+    const degEl = card.querySelector('.page-card__deg');
+    if (degEl) degEl.textContent = `+${deg}°`;
+  }
+}
+
+// ── Apply rotation ──
+rotateBtn.addEventListener('click', async () => {
+  if (!pdfFile) return;
+  await doRotate();
+});
+
+async function doRotate() {
+  editSection.style.display = 'none';
+  progressWrap.style.display = 'block';
+  successWrap.style.display = 'none';
+  setStep(stepEls, 2);
+
+  try {
+    const { PDFDocument, degrees } = PDFLib;
+    setProgress(progressFill, progressText, 10, '讀取 PDF...');
+
+    const buf = await readFileAsArrayBuffer(pdfFile);
+    const doc = await PDFDocument.load(buf, { ignoreEncryption: true });
+    const pages = doc.getPages();
+
+    setProgress(progressFill, progressText, 40, '套用旋轉...');
+
+    pages.forEach((page, i) => {
+      const existing = page.getRotation().angle;
+      const extra = currentMode === 'all' ? selectedAngle : pageRotations[i];
+      const angle = (existing + extra + 360) % 360;
+      page.setRotation(degrees(angle));
+    });
+
+    setProgress(progressFill, progressText, 80, '儲存 PDF...');
+
+    const bytes = await doc.save();
+    resultBlob = new Blob([bytes], { type: 'application/pdf' });
+
+    setProgress(progressFill, progressText, 100, '完成！');
+
+    setTimeout(() => {
+      progressWrap.style.display = 'none';
+      successWrap.style.display = 'block';
+      const modeLabel = currentMode === 'all'
+        ? `全部頁面旋轉 ${selectedAngle}°`
+        : `個別頁面自訂旋轉`;
+      successDesc.textContent = `共 ${totalPages} 頁，${modeLabel}`;
+      setStep(stepEls, 3);
+    }, 400);
+
+  } catch (err) {
+    progressWrap.style.display = 'none';
+    editSection.style.display = 'block';
+    showToast('旋轉失敗：' + (err.message || '未知錯誤'), 'error');
+    console.error(err);
+    setStep(stepEls, 1);
+  }
+}
+
+// ── Download ──
+downloadBtn.addEventListener('click', () => {
+  if (!resultBlob) return;
+  const name = (outputName.value.trim() || '旋轉後文件') + '.pdf';
+  downloadBlob(resultBlob, name);
+  showToast('✅ 下載成功！', 'success');
+});
+
+// ── Restart ──
+restartBtn.addEventListener('click', () => {
+  pdfFile = null;
+  pdfDoc = null;
+  resultBlob = null;
+  pageRotations = [];
+  pageGrid.innerHTML = '';
+  successWrap.style.display = 'none';
+  progressWrap.style.display = 'none';
+  editSection.style.display = 'none';
+  uploadArea.style.display = 'block';
+  setStep(stepEls, 0);
+  showToast('已重置，可重新上傳 PDF', 'info');
+});
+</script>
+</body>
+</html>

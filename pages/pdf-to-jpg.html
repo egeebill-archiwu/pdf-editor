@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PDF 轉 JPG — PDF 編輯器</title>
+  <meta name="description" content="將 PDF 每頁轉換為 JPG 圖片，支援自訂品質與解析度，完全在瀏覽器本機執行。">
+  <link rel="stylesheet" href="../index.css">
+  <style>
+    /* ── Tool-specific ── */
+    .jpg-workspace {
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 0 var(--sp-6) var(--sp-20);
+    }
+
+    /* Settings panel */
+    .settings-panel {
+      background: var(--clr-bg-2);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--r-xl);
+      padding: var(--sp-6);
+      margin-bottom: var(--sp-6);
+    }
+
+    .settings-panel__title {
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--clr-text);
+      margin-bottom: var(--sp-5);
+      display: flex;
+      align-items: center;
+      gap: var(--sp-2);
+    }
+
+    .settings-row {
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-5);
+    }
+
+    .setting-item {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--sp-4);
+      flex-wrap: wrap;
+    }
+
+    .setting-item__label {
+      min-width: 120px;
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: var(--clr-text-2);
+      padding-top: 4px;
+    }
+
+    .setting-item__ctrl { flex: 1; min-width: 200px; }
+
+    /* Slider */
+    .slider-wrap {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-3);
+    }
+
+    .slider-wrap input[type="range"] {
+      flex: 1;
+      accent-color: var(--clr-primary);
+      cursor: pointer;
+    }
+
+    .slider-val {
+      min-width: 44px;
+      text-align: right;
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--clr-primary);
+    }
+
+    /* Resolution radio */
+    .res-opts {
+      display: flex;
+      gap: var(--sp-2);
+      flex-wrap: wrap;
+    }
+
+    .res-opt {
+      padding: var(--sp-2) var(--sp-4);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--r-full);
+      background: var(--clr-bg-3);
+      color: var(--clr-text-2);
+      font-size: 0.82rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all var(--dur-fast);
+      font-family: inherit;
+    }
+
+    .res-opt:hover { border-color: var(--clr-border-hov); color: var(--clr-text); }
+
+    .res-opt.selected {
+      border-color: var(--clr-primary);
+      background: rgba(238,108,77,0.12);
+      color: var(--clr-primary);
+    }
+
+    /* Preview box */
+    .preview-box {
+      background: var(--clr-bg-2);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--r-xl);
+      padding: var(--sp-5);
+      margin-bottom: var(--sp-6);
+      display: flex;
+      align-items: center;
+      gap: var(--sp-5);
+      flex-wrap: wrap;
+    }
+
+    .preview-box__thumb {
+      width: 120px;
+      height: 160px;
+      background: var(--clr-bg-3);
+      border-radius: var(--r-md);
+      overflow: hidden;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid var(--clr-border);
+    }
+
+    .preview-box__thumb canvas,
+    .preview-box__thumb img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+    }
+
+    .preview-box__info {
+      flex: 1;
+    }
+
+    .preview-box__filename {
+      font-size: 0.95rem;
+      font-weight: 600;
+      margin-bottom: var(--sp-2);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .preview-box__meta {
+      font-size: 0.82rem;
+      color: var(--clr-text-2);
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-1);
+    }
+
+    .meta-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(238,108,77,0.1);
+      color: var(--clr-primary);
+      border-radius: var(--r-full);
+      padding: 2px 10px;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+
+    /* Action bar */
+    .action-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--sp-4);
+      padding: var(--sp-5) var(--sp-6);
+      background: var(--clr-bg-2);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--r-xl);
+      flex-wrap: wrap;
+    }
+
+    .action-bar__hint {
+      font-size: 0.875rem;
+      color: var(--clr-text-2);
+      display: flex;
+      align-items: center;
+      gap: var(--sp-2);
+    }
+
+    /* Thumb skeleton */
+    .thumb-skeleton {
+      width: 80%;
+      height: 70%;
+      background: linear-gradient(90deg, var(--clr-bg-3) 25%, var(--clr-border) 50%, var(--clr-bg-3) 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.4s infinite;
+      border-radius: var(--r-sm);
+    }
+
+    @keyframes shimmer {
+      0%   { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    .result-section { margin-top: var(--sp-8); }
+  </style>
+</head>
+<body>
+
+<div class="bg-mesh"></div>
+
+<!-- Nav -->
+<nav class="navbar">
+  <div class="navbar__inner">
+    <a href="../index.html" class="navbar__brand">
+      <div class="navbar__brand-icon">📄</div>
+      <span class="navbar__brand-name">PDF 編輯器</span>
+    </a>
+  </div>
+</nav>
+
+<main class="main tool-page">
+
+  <!-- Tool Header -->
+  <header class="tool-header">
+    <a href="../index.html" class="tool-header__back">← 返回工具列表</a>
+    <div class="tool-header__icon">🖼️</div>
+    <h1 class="tool-header__title">PDF 轉 JPG</h1>
+    <p class="tool-header__desc">將 PDF 每一頁轉換為 JPG 圖片，可自訂品質與解析度。</p>
+
+    <!-- Steps -->
+    <div class="steps" id="steps">
+      <div class="step active" id="step-1">
+        <span class="step__num">1</span>
+        <span>上傳檔案</span>
+      </div>
+      <div class="step-sep"></div>
+      <div class="step" id="step-2">
+        <span class="step__num">2</span>
+        <span>設定品質</span>
+      </div>
+      <div class="step-sep"></div>
+      <div class="step" id="step-3">
+        <span class="step__num">3</span>
+        <span>轉換下載</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Workspace -->
+  <div class="jpg-workspace">
+
+    <!-- Upload Area -->
+    <div id="upload-area">
+      <div class="dropzone" id="dropzone">
+        <span class="dropzone__icon">📂</span>
+        <h2 class="dropzone__title">拖曳 PDF 至此</h2>
+        <p class="dropzone__sub">或點擊下方按鈕選取 PDF 檔案</p>
+        <button class="btn btn--primary" id="select-btn" type="button">選取 PDF 檔案</button>
+        <input type="file" id="file-input" accept=".pdf,application/pdf" style="display:none">
+      </div>
+    </div>
+
+    <!-- Config Section -->
+    <div id="config-section" style="display:none">
+
+      <!-- Preview -->
+      <div class="preview-box" id="preview-box">
+        <div class="preview-box__thumb" id="preview-thumb">
+          <div class="thumb-skeleton"></div>
+        </div>
+        <div class="preview-box__info">
+          <div class="preview-box__filename" id="preview-filename">-</div>
+          <div class="preview-box__meta">
+            <span id="preview-pages">-</span>
+            <span id="preview-size">-</span>
+            <span class="meta-badge" id="preview-badge">第 1 頁預覽</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Settings -->
+      <div class="settings-panel">
+        <div class="settings-panel__title">⚙️ 轉換設定</div>
+        <div class="settings-row">
+
+          <div class="setting-item">
+            <div class="setting-item__label">圖片品質</div>
+            <div class="setting-item__ctrl">
+              <div class="slider-wrap">
+                <input type="range" id="quality-slider" min="70" max="100" value="92" step="1">
+                <span class="slider-val" id="quality-val">0.92</span>
+              </div>
+              <div style="font-size:0.75rem; color:var(--clr-text-3); margin-top:4px;">數值越高，圖片越清晰，檔案也越大（範圍：0.70 ~ 1.00）</div>
+            </div>
+          </div>
+
+          <div class="setting-item">
+            <div class="setting-item__label">解析度倍率</div>
+            <div class="setting-item__ctrl">
+              <div class="res-opts">
+                <button class="res-opt" data-scale="1" type="button">1× 標準</button>
+                <button class="res-opt selected" data-scale="1.5" type="button">1.5× 高清</button>
+                <button class="res-opt" data-scale="2" type="button">2× 超高清</button>
+              </div>
+              <div style="font-size:0.75rem; color:var(--clr-text-3); margin-top:6px;">倍率越高，圖片越清晰，轉換時間也越長</div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- Action -->
+      <div class="action-bar">
+        <div class="action-bar__hint">
+          <span>💡</span>
+          多頁 PDF 將打包為 ZIP 下載
+        </div>
+        <button class="btn btn--primary btn--lg" id="convert-btn" type="button">
+          🖼️ 開始轉換
+        </button>
+      </div>
+    </div>
+
+    <!-- Progress & Result -->
+    <div class="result-section">
+      <div class="progress-wrap" id="progress-wrap" style="display:none">
+        <p style="font-size:1.125rem; font-weight:600; margin-bottom:var(--sp-4)">正在轉換...</p>
+        <div class="progress-bar-track">
+          <div class="progress-bar-fill" id="progress-fill"></div>
+        </div>
+        <p class="progress-text" id="progress-text">準備中...</p>
+      </div>
+
+      <div class="success-wrap" id="success-wrap">
+        <div class="success-icon">✅</div>
+        <h2 class="success-title">轉換完成！</h2>
+        <p class="success-sub" id="success-desc">圖片已準備好</p>
+        <div style="display:flex; gap:var(--sp-3); justify-content:center; flex-wrap:wrap;">
+          <button class="btn btn--primary btn--lg" id="download-btn" type="button">
+            ⬇ 下載圖片
+          </button>
+          <button class="btn btn--secondary btn--lg" id="restart-btn" type="button">
+            重新開始
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /jpg-workspace -->
+</main>
+
+<footer class="footer">
+  <p class="footer__text">所有 PDF 處理皆在瀏覽器本機執行，不上傳伺服器 🔒</p>
+</footer>
+
+<!-- JSZip -->
+<script src="../js/lib/jszip.min.js"></script>
+<script src="../js/lib/pdf.min.js"></script>
+<!-- Utils -->
+<script src="../js/utils.js"></script>
+
+<script>
+const pdfjsLib = window.pdfjsLib || window['pdfjs-dist/build/pdf'];
+pdfjsLib.GlobalWorkerOptions.workerSrc = '../js/lib/pdf.worker.min.js';
+
+// ═══════════════════════════════════════════════════
+// PDF to JPG — 主程式
+// ═══════════════════════════════════════════════════
+
+const fileInput     = document.getElementById('file-input');
+const dropzone      = document.getElementById('dropzone');
+const selectBtn     = document.getElementById('select-btn');
+const uploadArea    = document.getElementById('upload-area');
+const configSection = document.getElementById('config-section');
+const convertBtn    = document.getElementById('convert-btn');
+const downloadBtn   = document.getElementById('download-btn');
+const restartBtn    = document.getElementById('restart-btn');
+const progressWrap  = document.getElementById('progress-wrap');
+const progressFill  = document.getElementById('progress-fill');
+const progressText  = document.getElementById('progress-text');
+const successWrap   = document.getElementById('success-wrap');
+const successDesc   = document.getElementById('success-desc');
+const qualitySlider = document.getElementById('quality-slider');
+const qualityVal    = document.getElementById('quality-val');
+const previewThumb  = document.getElementById('preview-thumb');
+const previewFilename = document.getElementById('preview-filename');
+const previewPages  = document.getElementById('preview-pages');
+const previewSize   = document.getElementById('preview-size');
+
+const stepEls = [
+  document.getElementById('step-1'),
+  document.getElementById('step-2'),
+  document.getElementById('step-3')
+];
+
+// ── State ──
+let pdfFile     = null;
+let pdfDoc      = null;
+let totalPages  = 0;
+let scale       = 1.5;
+let resultBlob  = null;
+let resultName  = '';
+
+// ── Quality slider ──
+qualitySlider.addEventListener('input', () => {
+  qualityVal.textContent = (qualitySlider.value / 100).toFixed(2);
+});
+
+// ── Resolution selection ──
+document.querySelectorAll('.res-opt').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.res-opt').forEach(b => b.classList.remove('selected'));
+    btn.classList.add('selected');
+    scale = parseFloat(btn.dataset.scale);
+  });
+});
+
+// ── File input ──
+selectBtn.addEventListener('click', () => fileInput.click());
+
+fileInput.addEventListener('change', () => {
+  const file = fileInput.files[0];
+  if (file) loadFile(file);
+  fileInput.value = '';
+});
+
+// ── Drag & Drop ──
+['dragenter', 'dragover'].forEach(evt => {
+  dropzone.addEventListener(evt, e => { e.preventDefault(); dropzone.classList.add('drag-over'); });
+});
+['dragleave', 'drop'].forEach(evt => {
+  dropzone.addEventListener(evt, e => { e.preventDefault(); dropzone.classList.remove('drag-over'); });
+});
+dropzone.addEventListener('drop', e => {
+  const files = [...e.dataTransfer.files].filter(f => f.type === 'application/pdf');
+  if (files.length) loadFile(files[0]);
+  else showToast('請上傳 PDF 格式的檔案', 'error');
+});
+
+// ── Load file ──
+async function loadFile(file) {
+  pdfFile = file;
+  uploadArea.style.display = 'none';
+  configSection.style.display = 'block';
+  setStep(stepEls, 1);
+
+  const buf = await readFileAsArrayBuffer(file);
+  pdfDoc = await pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise;
+  totalPages = pdfDoc.numPages;
+
+  previewFilename.textContent = file.name;
+  previewPages.textContent = `共 ${totalPages} 頁`;
+  previewSize.textContent = `檔案大小：${formatFileSize(file.size)}`;
+
+  // Render first page preview
+  try {
+    const canvas = await renderPageThumb(pdfDoc, 1, 110);
+    previewThumb.innerHTML = '';
+    previewThumb.appendChild(canvas);
+  } catch (e) {
+    previewThumb.innerHTML = '<span style="font-size:0.75rem;color:var(--clr-text-3)">預覽失敗</span>';
+  }
+}
+
+// ── Convert ──
+convertBtn.addEventListener('click', async () => {
+  if (!pdfFile) return;
+  await doConvert();
+});
+
+async function doConvert() {
+  configSection.style.display = 'none';
+  progressWrap.style.display = 'block';
+  successWrap.style.display = 'none';
+  setStep(stepEls, 2);
+
+  const quality = parseFloat((qualitySlider.value / 100).toFixed(2));
+  const baseName = pdfFile.name.replace(/\.pdf$/i, '');
+
+  try {
+    const blobs = [];
+
+    for (let i = 1; i <= totalPages; i++) {
+      const pct = Math.round(((i - 1) / totalPages) * 90);
+      setProgress(progressFill, progressText, pct, `正在轉換第 ${i} / ${totalPages} 頁...`);
+
+      const page = await pdfDoc.getPage(i);
+      const vp0 = page.getViewport({ scale: 1 });
+      const vp  = page.getViewport({ scale: scale });
+
+      const canvas = document.createElement('canvas');
+      canvas.width  = Math.round(vp.width);
+      canvas.height = Math.round(vp.height);
+
+      const ctx = canvas.getContext('2d');
+      await page.render({ canvasContext: ctx, viewport: vp }).promise;
+
+      const blob = await new Promise(resolve =>
+        canvas.toBlob(resolve, 'image/jpeg', quality)
+      );
+      blobs.push({ blob, name: `${baseName}_第${String(i).padStart(3,'0')}頁.jpg` });
+    }
+
+    setProgress(progressFill, progressText, 95, '打包中...');
+
+    if (totalPages === 1) {
+      resultBlob = blobs[0].blob;
+      resultName = blobs[0].name;
+    } else {
+      const zip = new JSZip();
+      blobs.forEach(({ blob, name }) => zip.file(name, blob));
+      resultBlob = await zip.generateAsync({ type: 'blob' });
+      resultName = `${baseName}_JPG圖片.zip`;
+    }
+
+    setProgress(progressFill, progressText, 100, '完成！');
+
+    setTimeout(() => {
+      progressWrap.style.display = 'none';
+      successWrap.style.display = 'block';
+      successDesc.textContent = totalPages === 1
+        ? `已轉換 1 張 JPG 圖片`
+        : `已轉換 ${totalPages} 張 JPG，打包為 ZIP`;
+      setStep(stepEls, 3);
+    }, 400);
+
+  } catch (err) {
+    progressWrap.style.display = 'none';
+    configSection.style.display = 'block';
+    showToast('轉換失敗：' + (err.message || '未知錯誤'), 'error');
+    console.error(err);
+    setStep(stepEls, 1);
+  }
+}
+
+// ── Download ──
+downloadBtn.addEventListener('click', () => {
+  if (!resultBlob) return;
+  downloadBlob(resultBlob, resultName);
+  showToast('✅ 下載成功！', 'success');
+});
+
+// ── Restart ──
+restartBtn.addEventListener('click', () => {
+  pdfFile = null;
+  pdfDoc = null;
+  resultBlob = null;
+  resultName = '';
+  previewThumb.innerHTML = '<div class="thumb-skeleton"></div>';
+  successWrap.style.display = 'none';
+  progressWrap.style.display = 'none';
+  configSection.style.display = 'none';
+  uploadArea.style.display = 'block';
+  setStep(stepEls, 0);
+  showToast('已重置，可重新上傳 PDF', 'info');
+});
+</script>
+</body>
+</html>

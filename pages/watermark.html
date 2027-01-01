@@ -1,0 +1,895 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>添加浮水印 — PDF 編輯器</title>
+  <meta name="description" content="在 PDF 上添加文字或圖片浮水印，支援透明度、旋轉、位置等設定，完全在瀏覽器本機執行。">
+  <link rel="stylesheet" href="../index.css">
+  <style>
+    /* ── Tool-specific ── */
+    .workspace {
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 0 var(--sp-6) var(--sp-20);
+    }
+
+    /* File bar */
+    .file-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: var(--sp-3) var(--sp-5);
+      background: var(--clr-bg-2);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--r-lg);
+      margin-bottom: var(--sp-5);
+      gap: var(--sp-3);
+      flex-wrap: wrap;
+    }
+
+    .file-bar__name {
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--clr-text);
+      max-width: 300px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .file-bar__meta { font-size: 0.8rem; color: var(--clr-text-3); }
+
+    /* Tab switcher */
+    .tab-bar {
+      display: flex;
+      gap: var(--sp-2);
+      margin-bottom: var(--sp-5);
+      background: var(--clr-bg-2);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--r-lg);
+      padding: var(--sp-1);
+    }
+
+    .tab-btn {
+      flex: 1;
+      padding: var(--sp-2) var(--sp-4);
+      border: none;
+      border-radius: var(--r-md);
+      background: none;
+      color: var(--clr-text-2);
+      font-size: 0.875rem;
+      font-weight: 500;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all var(--dur-fast);
+    }
+
+    .tab-btn.active {
+      background: var(--clr-primary);
+      color: #fff;
+    }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* Options panel */
+    .options-panel {
+      background: var(--clr-bg-2);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--r-xl);
+      padding: var(--sp-5);
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-4);
+    }
+
+    .opt-group { display: flex; flex-direction: column; gap: var(--sp-2); }
+
+    .opt-label {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--clr-text-2);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    /* Input styles */
+    .opt-input {
+      background: var(--clr-bg-3);
+      border: 1px solid var(--clr-border);
+      color: var(--clr-text);
+      padding: var(--sp-2) var(--sp-3);
+      border-radius: var(--r-sm);
+      font-size: 0.9rem;
+      font-family: inherit;
+      width: 100%;
+      transition: border-color var(--dur-fast);
+    }
+
+    .opt-input:focus { outline: none; border-color: var(--clr-primary); }
+
+    /* Slider */
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-3);
+    }
+
+    .slider-row input[type="range"] {
+      flex: 1;
+      accent-color: var(--clr-primary);
+    }
+
+    .slider-val {
+      min-width: 40px;
+      text-align: right;
+      font-size: 0.85rem;
+      color: var(--clr-text-2);
+      font-weight: 600;
+    }
+
+    /* Rotation buttons */
+    .rot-group {
+      display: flex;
+      gap: var(--sp-2);
+    }
+
+    .rot-btn {
+      position: relative;
+    }
+
+    .rot-btn input[type="radio"] {
+      position: absolute;
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .rot-btn__label {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: var(--sp-1);
+      padding: var(--sp-2) var(--sp-4);
+      background: var(--clr-bg-3);
+      border: 2px solid var(--clr-border);
+      border-radius: var(--r-md);
+      cursor: pointer;
+      font-size: 0.85rem;
+      color: var(--clr-text-2);
+      transition: all var(--dur-fast);
+    }
+
+    .rot-btn input:checked + .rot-btn__label {
+      border-color: var(--clr-primary);
+      background: rgba(238,108,77,0.08);
+      color: var(--clr-primary);
+      font-weight: 600;
+    }
+
+    /* Position 9-grid */
+    .pos-9grid {
+      display: grid;
+      grid-template-columns: repeat(3, 44px);
+      gap: var(--sp-1);
+    }
+
+    .pos-9cell {
+      position: relative;
+    }
+
+    .pos-9cell input[type="radio"] {
+      position: absolute;
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .pos-9cell__label {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 44px;
+      height: 44px;
+      background: var(--clr-bg-3);
+      border: 2px solid var(--clr-border);
+      border-radius: var(--r-sm);
+      cursor: pointer;
+      font-size: 0.55rem;
+      color: var(--clr-text-3);
+      transition: all var(--dur-fast);
+    }
+
+    .pos-9cell input:checked + .pos-9cell__label {
+      border-color: var(--clr-primary);
+      background: rgba(238,108,77,0.12);
+    }
+
+    .pos-9cell__label:hover { border-color: var(--clr-border-hov); }
+
+    /* Layout: options + preview side by side */
+    .wm-layout {
+      display: grid;
+      grid-template-columns: 1fr 280px;
+      gap: var(--sp-5);
+      align-items: start;
+    }
+
+    @media (max-width: 700px) {
+      .wm-layout { grid-template-columns: 1fr; }
+    }
+
+    /* Preview canvas */
+    .preview-wrap {
+      background: var(--clr-bg-2);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--r-xl);
+      padding: var(--sp-4);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: var(--sp-3);
+      position: sticky;
+      top: 100px;
+    }
+
+    .preview-title {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--clr-text-3);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      align-self: flex-start;
+    }
+
+    #preview-canvas {
+      width: 100%;
+      max-width: 240px;
+      height: auto;
+      border-radius: var(--r-sm);
+      background: #fff;
+      display: block;
+    }
+
+    .preview-note {
+      font-size: 0.75rem;
+      color: var(--clr-text-3);
+      text-align: center;
+    }
+
+    /* Image drop */
+    .img-dropzone {
+      border: 2px dashed var(--clr-border);
+      border-radius: var(--r-md);
+      padding: var(--sp-5);
+      text-align: center;
+      cursor: pointer;
+      transition: border-color var(--dur-fast), background var(--dur-fast);
+      background: var(--clr-bg-3);
+    }
+
+    .img-dropzone:hover, .img-dropzone.drag-over {
+      border-color: var(--clr-primary);
+      background: rgba(238,108,77,0.05);
+    }
+
+    .img-dropzone__icon { font-size: 2rem; margin-bottom: var(--sp-2); }
+    .img-dropzone__text { font-size: 0.875rem; color: var(--clr-text-2); }
+    .img-dropzone__hint { font-size: 0.78rem; color: var(--clr-text-3); margin-top: var(--sp-1); }
+
+    .img-preview-row {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-3);
+      padding: var(--sp-3);
+      background: var(--clr-bg-3);
+      border-radius: var(--r-md);
+    }
+
+    .img-preview-row img { width: 48px; height: 48px; object-fit: contain; border-radius: var(--r-sm); }
+
+    /* Two-col grid for inputs */
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: var(--sp-3);
+    }
+
+    @media (max-width: 500px) { .two-col { grid-template-columns: 1fr; } }
+
+    /* Action */
+    .action-bar {
+      display: flex;
+      justify-content: flex-end;
+      margin-top: var(--sp-5);
+    }
+  </style>
+</head>
+<body>
+
+<div class="bg-mesh"></div>
+
+<nav class="navbar">
+  <div class="navbar__inner">
+    <a href="../index.html" class="navbar__brand">
+      <div class="navbar__brand-icon">📄</div>
+      <span class="navbar__brand-name">PDF 編輯器</span>
+    </a>
+  </div>
+</nav>
+
+<main class="main tool-page">
+
+  <header class="tool-header">
+    <a href="../index.html" class="tool-header__back">← 返回工具列表</a>
+    <div class="tool-header__icon">🔏</div>
+    <h1 class="tool-header__title">添加浮水印</h1>
+    <p class="tool-header__desc">在每頁 PDF 上疊加文字或圖片浮水印，支援透明度與位置設定。</p>
+
+    <div class="steps" id="steps">
+      <div class="step active" id="step-1">
+        <span class="step__num">1</span>
+        <span>上傳檔案</span>
+      </div>
+      <div class="step-sep"></div>
+      <div class="step" id="step-2">
+        <span class="step__num">2</span>
+        <span>設定浮水印</span>
+      </div>
+      <div class="step-sep"></div>
+      <div class="step" id="step-3">
+        <span class="step__num">3</span>
+        <span>下載結果</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="workspace">
+
+    <!-- Upload -->
+    <div id="upload-section">
+      <div class="dropzone" id="dropzone">
+        <span class="dropzone__icon">🔏</span>
+        <h2 class="dropzone__title">拖曳 PDF 至此</h2>
+        <p class="dropzone__sub">或點擊下方按鈕選取 PDF 檔案</p>
+        <button class="btn btn--primary" id="select-btn" type="button">選取 PDF 檔案</button>
+        <input type="file" id="file-input" accept=".pdf,application/pdf" style="display:none">
+      </div>
+    </div>
+
+    <!-- Options -->
+    <div id="options-section" style="display:none">
+      <!-- File bar -->
+      <div class="file-bar">
+        <div style="display:flex;align-items:center;gap:var(--sp-3)">
+          <span style="font-size:1.5rem">📄</span>
+          <div>
+            <div class="file-bar__name" id="file-name">—</div>
+            <div class="file-bar__meta" id="file-meta">—</div>
+          </div>
+        </div>
+        <button class="btn btn--secondary" id="change-file-btn" type="button">更換檔案</button>
+      </div>
+
+      <!-- Tab -->
+      <div class="tab-bar">
+        <button class="tab-btn active" id="tab-text-btn" type="button">📝 文字浮水印</button>
+        <button class="tab-btn" id="tab-img-btn" type="button">🖼️ 圖片浮水印</button>
+      </div>
+
+      <div class="wm-layout">
+        <div>
+          <!-- Text watermark panel -->
+          <div class="tab-panel active" id="panel-text">
+            <div class="options-panel">
+
+              <div class="opt-group">
+                <div class="opt-label">浮水印文字</div>
+                <input class="opt-input" type="text" id="wm-text" value="CONFIDENTIAL" placeholder="輸入浮水印文字">
+              </div>
+
+              <div class="two-col">
+                <div class="opt-group">
+                  <div class="opt-label">字型大小</div>
+                  <input class="opt-input" type="number" id="wm-fontsize" value="48" min="12" max="200">
+                </div>
+                <div class="opt-group">
+                  <div class="opt-label">顏色</div>
+                  <input class="opt-input" type="color" id="wm-color" value="#ff0000" style="height:42px;padding:2px 6px;cursor:pointer;">
+                </div>
+              </div>
+
+              <div class="opt-group">
+                <div class="opt-label">透明度 <span id="opacity-val">0.3</span></div>
+                <div class="slider-row">
+                  <span style="font-size:0.8rem;color:var(--clr-text-3)">0.1</span>
+                  <input type="range" id="wm-opacity" min="0.1" max="0.5" step="0.05" value="0.3">
+                  <span style="font-size:0.8rem;color:var(--clr-text-3)">0.5</span>
+                </div>
+              </div>
+
+              <div class="opt-group">
+                <div class="opt-label">旋轉角度</div>
+                <div class="rot-group">
+                  <label class="rot-btn">
+                    <input type="radio" name="rotation" value="-45" id="rot-n45">
+                    <div class="rot-btn__label">−45°</div>
+                  </label>
+                  <label class="rot-btn">
+                    <input type="radio" name="rotation" value="0" id="rot-0">
+                    <div class="rot-btn__label">0°</div>
+                  </label>
+                  <label class="rot-btn">
+                    <input type="radio" name="rotation" value="45" id="rot-45" checked>
+                    <div class="rot-btn__label">45°</div>
+                  </label>
+                </div>
+              </div>
+
+            </div>
+          </div>
+
+          <!-- Image watermark panel -->
+          <div class="tab-panel" id="panel-img">
+            <div class="options-panel">
+
+              <div class="opt-group">
+                <div class="opt-label">浮水印圖片</div>
+                <div class="img-dropzone" id="img-dropzone">
+                  <div class="img-dropzone__icon">🖼️</div>
+                  <div class="img-dropzone__text">拖曳或點擊上傳圖片</div>
+                  <div class="img-dropzone__hint">支援 JPG、PNG 格式</div>
+                </div>
+                <input type="file" id="img-input" accept="image/jpeg,image/png" style="display:none">
+                <div id="img-preview-row" style="display:none" class="img-preview-row">
+                  <img id="img-thumb" src="" alt="預覽">
+                  <div>
+                    <div style="font-size:0.875rem;font-weight:600" id="img-fname">—</div>
+                    <button type="button" class="btn btn--secondary" style="margin-top:var(--sp-1);padding:4px 10px;font-size:0.75rem" id="img-clear-btn">移除</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="opt-group">
+                <div class="opt-label">透明度 <span id="img-opacity-val">0.3</span></div>
+                <div class="slider-row">
+                  <span style="font-size:0.8rem;color:var(--clr-text-3)">0.1</span>
+                  <input type="range" id="img-opacity" min="0.1" max="1" step="0.05" value="0.3">
+                  <span style="font-size:0.8rem;color:var(--clr-text-3)">1.0</span>
+                </div>
+              </div>
+
+              <div class="opt-group">
+                <div class="opt-label">縮放比例 <span id="img-scale-val">50%</span></div>
+                <div class="slider-row">
+                  <span style="font-size:0.8rem;color:var(--clr-text-3)">10%</span>
+                  <input type="range" id="img-scale" min="10" max="100" step="5" value="50">
+                  <span style="font-size:0.8rem;color:var(--clr-text-3)">100%</span>
+                </div>
+              </div>
+
+              <div class="opt-group">
+                <div class="opt-label">位置（9 格選位）</div>
+                <div class="pos-9grid">
+                  <label class="pos-9cell"><input type="radio" name="img-pos" value="tl"><div class="pos-9cell__label">↖</div></label>
+                  <label class="pos-9cell"><input type="radio" name="img-pos" value="tc"><div class="pos-9cell__label">↑</div></label>
+                  <label class="pos-9cell"><input type="radio" name="img-pos" value="tr"><div class="pos-9cell__label">↗</div></label>
+                  <label class="pos-9cell"><input type="radio" name="img-pos" value="ml"><div class="pos-9cell__label">←</div></label>
+                  <label class="pos-9cell"><input type="radio" name="img-pos" value="mc" checked><div class="pos-9cell__label">●</div></label>
+                  <label class="pos-9cell"><input type="radio" name="img-pos" value="mr"><div class="pos-9cell__label">→</div></label>
+                  <label class="pos-9cell"><input type="radio" name="img-pos" value="bl"><div class="pos-9cell__label">↙</div></label>
+                  <label class="pos-9cell"><input type="radio" name="img-pos" value="bc"><div class="pos-9cell__label">↓</div></label>
+                  <label class="pos-9cell"><input type="radio" name="img-pos" value="br"><div class="pos-9cell__label">↘</div></label>
+                </div>
+              </div>
+
+            </div>
+          </div>
+
+          <div class="action-bar">
+            <button class="btn btn--primary btn--lg" id="apply-btn" type="button">
+              🔏 添加浮水印
+            </button>
+          </div>
+        </div>
+
+        <!-- Preview -->
+        <div class="preview-wrap">
+          <div class="preview-title">即時預覽（第 1 頁）</div>
+          <canvas id="preview-canvas"></canvas>
+          <div class="preview-note">預覽僅供參考，實際效果以下載為準</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Progress & Result -->
+    <div id="result-section" style="margin-top:var(--sp-8)">
+      <div class="progress-wrap" id="progress-wrap" style="display:none">
+        <p style="font-size:1.125rem; font-weight:600; margin-bottom:var(--sp-4)">正在添加浮水印...</p>
+        <div class="progress-bar-track">
+          <div class="progress-bar-fill" id="progress-fill"></div>
+        </div>
+        <p class="progress-text" id="progress-text">準備中...</p>
+      </div>
+
+      <div class="success-wrap" id="success-wrap">
+        <div class="success-icon">✅</div>
+        <h2 class="success-title">添加完成！</h2>
+        <p class="success-sub" id="success-sub">浮水印已成功添加</p>
+        <div style="display:flex; gap:var(--sp-3); justify-content:center; flex-wrap:wrap;">
+          <button class="btn btn--primary btn--lg" id="download-btn" type="button">
+            ⬇ 下載 PDF
+          </button>
+          <button class="btn btn--secondary btn--lg" id="restart-btn" type="button">
+            重新開始
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</main>
+
+<footer class="footer">
+  <p class="footer__text">所有 PDF 處理皆在瀏覽器本機執行，不上傳伺服器 🔒</p>
+</footer>
+
+<script src="../js/lib/pdf-lib.min.js"></script>
+<script src="../js/lib/pdf.min.js"></script>
+<script src="../js/utils.js"></script>
+<script>
+const pdfjsLib = window.pdfjsLib || window['pdfjs-dist/build/pdf'];
+pdfjsLib.GlobalWorkerOptions.workerSrc = '../js/lib/pdf.worker.min.js';
+
+// ═══════════════════════════════════════════════════
+// WATERMARK PDF — 主程式
+// ═══════════════════════════════════════════════════
+
+const dropzone       = document.getElementById('dropzone');
+const selectBtn      = document.getElementById('select-btn');
+const fileInput      = document.getElementById('file-input');
+const uploadSection  = document.getElementById('upload-section');
+const optionsSection = document.getElementById('options-section');
+const changeFileBtn  = document.getElementById('change-file-btn');
+const applyBtn       = document.getElementById('apply-btn');
+const progressWrap   = document.getElementById('progress-wrap');
+const progressFill   = document.getElementById('progress-fill');
+const progressText   = document.getElementById('progress-text');
+const successWrap    = document.getElementById('success-wrap');
+const downloadBtn    = document.getElementById('download-btn');
+const restartBtn     = document.getElementById('restart-btn');
+const fileNameEl     = document.getElementById('file-name');
+const fileMetaEl     = document.getElementById('file-meta');
+const successSub     = document.getElementById('success-sub');
+const previewCanvas  = document.getElementById('preview-canvas');
+
+const tabTextBtn  = document.getElementById('tab-text-btn');
+const tabImgBtn   = document.getElementById('tab-img-btn');
+const panelText   = document.getElementById('panel-text');
+const panelImg    = document.getElementById('panel-img');
+
+const imgDropzone = document.getElementById('img-dropzone');
+const imgInput    = document.getElementById('img-input');
+const imgPreviewRow = document.getElementById('img-preview-row');
+const imgThumb    = document.getElementById('img-thumb');
+const imgFname    = document.getElementById('img-fname');
+const imgClearBtn = document.getElementById('img-clear-btn');
+
+const stepEls = [
+  document.getElementById('step-1'),
+  document.getElementById('step-2'),
+  document.getElementById('step-3')
+];
+
+let currentFile   = null;
+let resultBlob    = null;
+let wmImageFile   = null;
+let wmImageDataUrl= null;
+let pdfJsDoc      = null;
+let activeTab     = 'text';
+let previewTimer  = null;
+
+// ── Tabs ──
+tabTextBtn.addEventListener('click', () => { activeTab = 'text'; tabTextBtn.classList.add('active'); tabImgBtn.classList.remove('active'); panelText.classList.add('active'); panelImg.classList.remove('active'); schedulePreview(); });
+tabImgBtn.addEventListener('click',  () => { activeTab = 'img';  tabImgBtn.classList.add('active');  tabTextBtn.classList.remove('active'); panelImg.classList.add('active'); panelText.classList.remove('active'); schedulePreview(); });
+
+// ── File select ──
+selectBtn.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', () => {
+  const f = fileInput.files[0];
+  if (!f) return;
+  if (f.type !== 'application/pdf') { showToast('請選取 PDF 格式的檔案', 'error'); return; }
+  loadFile(f);
+  fileInput.value = '';
+});
+
+['dragenter','dragover'].forEach(e => dropzone.addEventListener(e, ev => { ev.preventDefault(); dropzone.classList.add('drag-over'); }));
+['dragleave','drop'].forEach(e => dropzone.addEventListener(e, ev => { ev.preventDefault(); dropzone.classList.remove('drag-over'); }));
+dropzone.addEventListener('drop', e => {
+  const f = e.dataTransfer.files[0];
+  if (f && f.type === 'application/pdf') loadFile(f);
+  else showToast('請上傳 PDF 格式的檔案', 'error');
+});
+
+changeFileBtn.addEventListener('click', reset);
+
+async function loadFile(file) {
+  currentFile = file;
+  fileNameEl.textContent = file.name;
+  fileMetaEl.textContent = formatFileSize(file.size);
+  uploadSection.style.display  = 'none';
+  optionsSection.style.display = 'block';
+  successWrap.style.display    = 'none';
+  progressWrap.style.display   = 'none';
+  setStep(stepEls, 1);
+
+  // Load PDF.js for preview
+  try {
+    const buf = await readFileAsArrayBuffer(file);
+    pdfJsDoc = await pdfjsLib.getDocument({ data: buf }).promise;
+    schedulePreview();
+  } catch(e) { console.warn('PDF.js preview failed', e); }
+}
+
+// ── Image watermark file ──
+imgDropzone.addEventListener('click', () => imgInput.click());
+['dragenter','dragover'].forEach(e => imgDropzone.addEventListener(e, ev => { ev.preventDefault(); imgDropzone.classList.add('drag-over'); }));
+['dragleave','drop'].forEach(e => imgDropzone.addEventListener(e, ev => { ev.preventDefault(); imgDropzone.classList.remove('drag-over'); }));
+imgDropzone.addEventListener('drop', e => {
+  const f = e.dataTransfer.files[0];
+  if (f && (f.type === 'image/jpeg' || f.type === 'image/png')) loadWmImage(f);
+  else showToast('請上傳 JPG 或 PNG 格式圖片', 'error');
+});
+imgInput.addEventListener('change', () => {
+  const f = imgInput.files[0];
+  if (f) loadWmImage(f);
+  imgInput.value = '';
+});
+imgClearBtn.addEventListener('click', () => {
+  wmImageFile    = null;
+  wmImageDataUrl = null;
+  imgPreviewRow.style.display  = 'none';
+  imgDropzone.style.display    = 'flex';
+  imgDropzone.style.display    = '';
+  schedulePreview();
+});
+
+async function loadWmImage(file) {
+  wmImageFile    = file;
+  wmImageDataUrl = await readFileAsDataURL(file);
+  imgThumb.src   = wmImageDataUrl;
+  imgFname.textContent = file.name;
+  imgDropzone.style.display   = 'none';
+  imgPreviewRow.style.display = 'flex';
+  schedulePreview();
+}
+
+// ── Live preview ──
+function schedulePreview() {
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(renderPreview, 300);
+}
+
+// Listen to all option changes for preview
+document.getElementById('wm-text').addEventListener('input', schedulePreview);
+document.getElementById('wm-fontsize').addEventListener('input', schedulePreview);
+document.getElementById('wm-color').addEventListener('input', schedulePreview);
+document.getElementById('wm-opacity').addEventListener('input', e => { document.getElementById('opacity-val').textContent = e.target.value; schedulePreview(); });
+document.querySelectorAll('input[name="rotation"]').forEach(r => r.addEventListener('change', schedulePreview));
+document.getElementById('img-opacity').addEventListener('input', e => { document.getElementById('img-opacity-val').textContent = parseFloat(e.target.value).toFixed(2); schedulePreview(); });
+document.getElementById('img-scale').addEventListener('input', e => { document.getElementById('img-scale-val').textContent = e.target.value + '%'; schedulePreview(); });
+document.querySelectorAll('input[name="img-pos"]').forEach(r => r.addEventListener('change', schedulePreview));
+
+async function renderPreview() {
+  if (!pdfJsDoc) return;
+  const page   = await pdfJsDoc.getPage(1);
+  const vp0    = page.getViewport({ scale: 1 });
+  const scale  = (previewCanvas.parentElement.clientWidth - 32) / vp0.width || 1;
+  const vp     = page.getViewport({ scale: Math.min(scale, 1.5) });
+
+  previewCanvas.width  = vp.width;
+  previewCanvas.height = vp.height;
+  const ctx = previewCanvas.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, vp.width, vp.height);
+  await page.render({ canvasContext: ctx, viewport: vp }).promise;
+
+  if (activeTab === 'text') {
+    const text    = document.getElementById('wm-text').value || 'WATERMARK';
+    const fsize   = (parseInt(document.getElementById('wm-fontsize').value) || 48) * scale;
+    const opacity = parseFloat(document.getElementById('wm-opacity').value) || 0.3;
+    const color   = document.getElementById('wm-color').value;
+    const angle   = (parseInt(document.querySelector('input[name="rotation"]:checked')?.value) || 45) * Math.PI / 180;
+
+    ctx.save();
+    ctx.globalAlpha = opacity;
+    ctx.font = `bold ${fsize}px sans-serif`;
+    ctx.fillStyle = color;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.translate(vp.width / 2, vp.height / 2);
+    ctx.rotate(-angle);
+    ctx.fillText(text, 0, 0);
+    ctx.restore();
+
+  } else if (activeTab === 'img' && wmImageDataUrl) {
+    const scalePct = (parseInt(document.getElementById('img-scale').value) || 50) / 100;
+    const opacity  = parseFloat(document.getElementById('img-opacity').value) || 0.3;
+    const pos      = document.querySelector('input[name="img-pos"]:checked')?.value || 'mc';
+
+    const img = new Image();
+    img.src = wmImageDataUrl;
+    await new Promise(r => { img.onload = r; });
+
+    const iw = img.width * scale * scalePct;
+    const ih = img.height * scale * scalePct;
+    const margin = 16;
+
+    let ix, iy;
+    const col = pos[1] === 'l' ? 'left' : pos[1] === 'r' ? 'right' : 'center';
+    const row = pos[0] === 't' ? 'top'  : pos[0] === 'b' ? 'bottom': 'middle';
+    if (col === 'left')   ix = margin;
+    else if (col === 'right') ix = vp.width - iw - margin;
+    else ix = (vp.width - iw) / 2;
+    if (row === 'top')    iy = margin;
+    else if (row === 'bottom') iy = vp.height - ih - margin;
+    else iy = (vp.height - ih) / 2;
+
+    ctx.save();
+    ctx.globalAlpha = opacity;
+    ctx.drawImage(img, ix, iy, iw, ih);
+    ctx.restore();
+  }
+}
+
+// ── Apply watermark ──
+applyBtn.addEventListener('click', async () => {
+  if (!currentFile) return;
+  if (activeTab === 'img' && !wmImageFile) { showToast('請先上傳浮水印圖片', 'error'); return; }
+  await doApply();
+});
+
+function hexToRgb01(hex) {
+  const r = parseInt(hex.slice(1,3),16)/255;
+  const g = parseInt(hex.slice(3,5),16)/255;
+  const b = parseInt(hex.slice(5,7),16)/255;
+  return { r, g, b };
+}
+
+function calcImgPos(pos, pageW, pageH, iw, ih) {
+  const margin = 36;
+  const col = pos[1] === 'l' ? 'left' : pos[1] === 'r' ? 'right' : 'center';
+  const row = pos[0] === 't' ? 'top'  : pos[0] === 'b' ? 'bottom': 'middle';
+  let x, y;
+  if (col === 'left')   x = margin;
+  else if (col === 'right') x = pageW - iw - margin;
+  else x = (pageW - iw) / 2;
+  if (row === 'top')    y = pageH - ih - margin;
+  else if (row === 'bottom') y = margin;
+  else y = (pageH - ih) / 2;
+  return { x, y };
+}
+
+async function doApply() {
+  optionsSection.style.display = 'none';
+  progressWrap.style.display   = 'block';
+  successWrap.style.display    = 'none';
+  setStep(stepEls, 2);
+
+  try {
+    const { PDFDocument, rgb, degrees } = PDFLib;
+    setProgress(progressFill, progressText, 10, '讀取 PDF...');
+
+    const buf = await readFileAsArrayBuffer(currentFile);
+    const doc = await PDFDocument.load(buf, { ignoreEncryption: true });
+    const pages = doc.getPages();
+    const total = pages.length;
+
+    let embeddedImg = null;
+    if (activeTab === 'img' && wmImageFile) {
+      setProgress(progressFill, progressText, 20, '嵌入圖片...');
+      const imgBuf = await readFileAsArrayBuffer(wmImageFile);
+      embeddedImg = wmImageFile.type === 'image/png'
+        ? await doc.embedPng(imgBuf)
+        : await doc.embedJpg(imgBuf);
+    }
+
+    let font;
+    if (activeTab === 'text') {
+      const { StandardFonts } = PDFLib;
+      font = await doc.embedFont(StandardFonts.HelveticaBold);
+    }
+
+    for (let i = 0; i < total; i++) {
+      const pct = 25 + Math.round((i / total) * 65);
+      setProgress(progressFill, progressText, pct, `處理第 ${i + 1} / ${total} 頁...`);
+
+      const page = pages[i];
+      const { width, height } = page.getSize();
+
+      if (activeTab === 'text') {
+        const text    = document.getElementById('wm-text').value || 'WATERMARK';
+        const fsize   = parseInt(document.getElementById('wm-fontsize').value) || 48;
+        const opacity = parseFloat(document.getElementById('wm-opacity').value) || 0.3;
+        const color   = document.getElementById('wm-color').value;
+        const angle   = parseInt(document.querySelector('input[name="rotation"]:checked')?.value) || 45;
+        const { r, g, b } = hexToRgb01(color);
+        const textWidth = font.widthOfTextAtSize(text, fsize);
+
+        page.drawText(text, {
+          x: (width - textWidth) / 2,
+          y: (height - fsize) / 2,
+          size: fsize,
+          font,
+          color: rgb(r, g, b),
+          opacity: opacity,
+          rotate: degrees(angle),
+        });
+
+      } else if (embeddedImg) {
+        const scalePct = (parseInt(document.getElementById('img-scale').value) || 50) / 100;
+        const opacity  = parseFloat(document.getElementById('img-opacity').value) || 0.3;
+        const pos      = document.querySelector('input[name="img-pos"]:checked')?.value || 'mc';
+        const dims     = embeddedImg.scale(scalePct);
+        const { x, y } = calcImgPos(pos, width, height, dims.width, dims.height);
+
+        page.drawImage(embeddedImg, {
+          x, y,
+          width: dims.width,
+          height: dims.height,
+          opacity: opacity,
+        });
+      }
+    }
+
+    setProgress(progressFill, progressText, 95, '儲存中...');
+    const bytes = await doc.save();
+    resultBlob = new Blob([bytes], { type: 'application/pdf' });
+
+    setProgress(progressFill, progressText, 100, '完成！');
+    successSub.textContent = `已為 ${total} 頁 PDF 添加${activeTab === 'text' ? '文字' : '圖片'}浮水印`;
+
+    setTimeout(() => {
+      progressWrap.style.display = 'none';
+      successWrap.style.display  = 'block';
+      setStep(stepEls, 3);
+    }, 400);
+
+  } catch (err) {
+    progressWrap.style.display = 'none';
+    optionsSection.style.display = 'block';
+    setStep(stepEls, 1);
+    showToast('操作失敗：' + (err.message || '未知錯誤'), 'error');
+    console.error(err);
+  }
+}
+
+// ── Download ──
+downloadBtn.addEventListener('click', () => {
+  if (!resultBlob || !currentFile) return;
+  const name = currentFile.name.replace(/\.pdf$/i, '') + '_watermarked.pdf';
+  downloadBlob(resultBlob, name);
+  showToast('✅ 下載成功！', 'success');
+});
+
+// ── Restart ──
+restartBtn.addEventListener('click', reset);
+
+function reset() {
+  currentFile    = null;
+  resultBlob     = null;
+  wmImageFile    = null;
+  wmImageDataUrl = null;
+  pdfJsDoc       = null;
+  uploadSection.style.display  = 'block';
+  optionsSection.style.display = 'none';
+  successWrap.style.display    = 'none';
+  progressWrap.style.display   = 'none';
+  imgPreviewRow.style.display  = 'none';
+  imgDropzone.style.display    = '';
+  setStep(stepEls, 0);
+}
+</script>
+</body>
+</html>

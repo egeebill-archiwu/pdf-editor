@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PDF 解鎖 — PDF 編輯器</title>
+  <meta name="description" content="移除 PDF 密碼保護，輸入正確密碼後輸出無密碼 PDF，完全在瀏覽器本機執行。">
+  <link rel="stylesheet" href="../index.css">
+  <style>
+    /* ── Tool-specific ── */
+    .workspace {
+      max-width: 620px;
+      margin: 0 auto;
+      padding: 0 var(--sp-6) var(--sp-20);
+    }
+
+    /* File bar */
+    .file-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: var(--sp-3) var(--sp-5);
+      background: var(--clr-bg-2);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--r-lg);
+      margin-bottom: var(--sp-5);
+      gap: var(--sp-3);
+      flex-wrap: wrap;
+    }
+
+    .file-bar__name {
+      font-size: 0.875rem; font-weight: 600; color: var(--clr-text);
+      max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+
+    .file-bar__meta { font-size: 0.8rem; color: var(--clr-text-3); }
+
+    /* Options panel */
+    .options-panel {
+      background: var(--clr-bg-2);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--r-xl);
+      padding: var(--sp-6);
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-5);
+    }
+
+    .opt-group { display: flex; flex-direction: column; gap: var(--sp-2); }
+
+    .opt-label {
+      font-size: 0.82rem; font-weight: 600; color: var(--clr-text-2);
+      text-transform: uppercase; letter-spacing: 0.05em;
+    }
+
+    /* Password input */
+    .pwd-wrap {
+      position: relative;
+    }
+
+    .pwd-wrap input {
+      background: var(--clr-bg-3);
+      border: 1px solid var(--clr-border);
+      color: var(--clr-text);
+      padding: var(--sp-3) 44px var(--sp-3) var(--sp-4);
+      border-radius: var(--r-md);
+      font-size: 0.95rem;
+      font-family: inherit;
+      width: 100%;
+      transition: border-color var(--dur-fast);
+    }
+
+    .pwd-wrap input:focus { outline: none; border-color: var(--clr-primary); }
+    .pwd-wrap input.error { border-color: #ef4444 !important; }
+
+    .pwd-toggle {
+      position: absolute;
+      right: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: none;
+      border: none;
+      cursor: pointer;
+      font-size: 1.1rem;
+      color: var(--clr-text-3);
+      padding: 4px;
+      transition: color var(--dur-fast);
+      line-height: 1;
+    }
+
+    .pwd-toggle:hover { color: var(--clr-text); }
+
+    /* Lock icon illustration */
+    .lock-illus {
+      text-align: center;
+      padding: var(--sp-4) 0;
+    }
+
+    .lock-illus__icon {
+      font-size: 3.5rem;
+      display: block;
+      margin-bottom: var(--sp-2);
+      animation: lockBounce 1.5s ease-in-out infinite;
+    }
+
+    @keyframes lockBounce {
+      0%, 100% { transform: translateY(0); }
+      50%       { transform: translateY(-6px); }
+    }
+
+    .lock-illus__text {
+      font-size: 0.9rem;
+      color: var(--clr-text-2);
+      line-height: 1.5;
+    }
+
+    /* Info note */
+    .info-note {
+      padding: var(--sp-3) var(--sp-4);
+      background: rgba(95,131,198,0.1);
+      border: 1px solid rgba(95,131,198,0.25);
+      border-radius: var(--r-md);
+      font-size: 0.82rem;
+      color: var(--clr-text-2);
+      line-height: 1.5;
+      display: flex;
+      gap: var(--sp-2);
+      align-items: flex-start;
+    }
+
+    .info-note__icon { font-size: 1rem; flex-shrink: 0; }
+
+    /* Action */
+    .action-bar {
+      display: flex;
+      justify-content: flex-end;
+      margin-top: var(--sp-5);
+    }
+
+    /* Encrypted badge on dropzone */
+    .encrypt-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--sp-1);
+      font-size: 0.78rem;
+      padding: 3px 10px;
+      background: rgba(245,158,11,0.15);
+      color: #f59e0b;
+      border: 1px solid rgba(245,158,11,0.3);
+      border-radius: var(--r-full);
+      font-weight: 600;
+      margin-top: var(--sp-2);
+    }
+  </style>
+</head>
+<body>
+
+<div class="bg-mesh"></div>
+
+<nav class="navbar">
+  <div class="navbar__inner">
+    <a href="../index.html" class="navbar__brand">
+      <div class="navbar__brand-icon">📄</div>
+      <span class="navbar__brand-name">PDF 編輯器</span>
+    </a>
+  </div>
+</nav>
+
+<main class="main tool-page">
+
+  <header class="tool-header">
+    <a href="../index.html" class="tool-header__back">← 返回工具列表</a>
+    <div class="tool-header__icon">🔓</div>
+    <h1 class="tool-header__title">PDF 解鎖</h1>
+    <p class="tool-header__desc">輸入正確密碼，移除 PDF 密碼保護並輸出無密碼版本。</p>
+
+    <div class="steps" id="steps">
+      <div class="step active" id="step-1">
+        <span class="step__num">1</span>
+        <span>上傳 PDF</span>
+      </div>
+      <div class="step-sep"></div>
+      <div class="step" id="step-2">
+        <span class="step__num">2</span>
+        <span>輸入密碼</span>
+      </div>
+      <div class="step-sep"></div>
+      <div class="step" id="step-3">
+        <span class="step__num">3</span>
+        <span>解鎖下載</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="workspace">
+
+    <!-- Upload -->
+    <div id="upload-section">
+      <div class="dropzone" id="dropzone">
+        <span class="dropzone__icon">🔓</span>
+        <h2 class="dropzone__title">拖曳加密 PDF 至此</h2>
+        <p class="dropzone__sub">或點擊下方按鈕選取受密碼保護的 PDF</p>
+        <button class="btn btn--primary" id="select-btn" type="button">選取 PDF 檔案</button>
+        <div class="encrypt-badge">🔒 支援密碼保護 PDF</div>
+        <input type="file" id="file-input" accept=".pdf,application/pdf" style="display:none">
+      </div>
+    </div>
+
+    <!-- Options -->
+    <div id="options-section" style="display:none">
+      <div class="file-bar">
+        <div style="display:flex;align-items:center;gap:var(--sp-3)">
+          <span style="font-size:1.5rem">🔒</span>
+          <div>
+            <div class="file-bar__name" id="file-name">—</div>
+            <div class="file-bar__meta" id="file-meta">—</div>
+          </div>
+        </div>
+        <button class="btn btn--secondary" id="change-file-btn" type="button">更換檔案</button>
+      </div>
+
+      <div class="options-panel">
+
+        <div class="lock-illus">
+          <span class="lock-illus__icon">🔐</span>
+          <p class="lock-illus__text">
+            此 PDF 已受密碼保護<br>
+            請輸入正確密碼以解鎖
+          </p>
+        </div>
+
+        <div class="opt-group">
+          <div class="opt-label">PDF 開啟密碼</div>
+          <div class="pwd-wrap">
+            <input type="password" id="password" placeholder="輸入 PDF 密碼" autocomplete="current-password" id="password">
+            <button class="pwd-toggle" id="toggle-pwd" type="button" title="顯示/隱藏密碼">👁</button>
+          </div>
+        </div>
+
+        <div class="info-note">
+          <span class="info-note__icon">💡</span>
+          <span>解鎖後將輸出<strong>不含密碼</strong>的 PDF 副本。請確認您有權限移除此 PDF 的密碼保護。</span>
+        </div>
+
+      </div>
+
+      <div class="action-bar">
+        <button class="btn btn--primary btn--lg" id="unlock-btn" type="button">
+          🔓 解鎖 PDF
+        </button>
+      </div>
+    </div>
+
+    <!-- Progress & Result -->
+    <div id="result-section" style="margin-top:var(--sp-8)">
+      <div class="progress-wrap" id="progress-wrap" style="display:none">
+        <p style="font-size:1.125rem; font-weight:600; margin-bottom:var(--sp-4)">正在解鎖 PDF...</p>
+        <div class="progress-bar-track">
+          <div class="progress-bar-fill" id="progress-fill"></div>
+        </div>
+        <p class="progress-text" id="progress-text">準備中...</p>
+      </div>
+
+      <div class="success-wrap" id="success-wrap">
+        <div class="success-icon">🔓</div>
+        <h2 class="success-title">解鎖成功！</h2>
+        <p class="success-sub" id="success-sub">PDF 密碼保護已移除</p>
+        <div style="display:flex; gap:var(--sp-3); justify-content:center; flex-wrap:wrap;">
+          <button class="btn btn--primary btn--lg" id="download-btn" type="button">
+            ⬇ 下載解鎖後的 PDF
+          </button>
+          <button class="btn btn--secondary btn--lg" id="restart-btn" type="button">
+            重新開始
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</main>
+
+<footer class="footer">
+  <p class="footer__text">所有 PDF 處理皆在瀏覽器本機執行，不上傳伺服器 🔒</p>
+</footer>
+
+<script src="../js/lib/pdf-lib.min.js"></script>
+<script src="../js/lib/pdf-decrypt.js"></script>
+<script src="../js/utils.js"></script>
+<script>
+// ═══════════════════════════════════════════════════
+// UNLOCK PDF — 主程式
+// ═══════════════════════════════════════════════════
+
+const dropzone       = document.getElementById('dropzone');
+const selectBtn      = document.getElementById('select-btn');
+const fileInput      = document.getElementById('file-input');
+const uploadSection  = document.getElementById('upload-section');
+const optionsSection = document.getElementById('options-section');
+const changeFileBtn  = document.getElementById('change-file-btn');
+const unlockBtn      = document.getElementById('unlock-btn');
+const progressWrap   = document.getElementById('progress-wrap');
+const progressFill   = document.getElementById('progress-fill');
+const progressText   = document.getElementById('progress-text');
+const successWrap    = document.getElementById('success-wrap');
+const downloadBtn    = document.getElementById('download-btn');
+const restartBtn     = document.getElementById('restart-btn');
+const fileNameEl     = document.getElementById('file-name');
+const fileMetaEl     = document.getElementById('file-meta');
+const successSub     = document.getElementById('success-sub');
+const pwdInput       = document.getElementById('password');
+const togglePwd      = document.getElementById('toggle-pwd');
+
+const stepEls = [
+  document.getElementById('step-1'),
+  document.getElementById('step-2'),
+  document.getElementById('step-3')
+];
+
+let currentFile  = null;
+let cachedBuffer = null;
+let resultBlob   = null;
+
+// ── File select ──
+selectBtn.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', () => {
+  const f = fileInput.files[0];
+  if (!f) return;
+  if (f.type !== 'application/pdf') { showToast('請選取 PDF 格式的檔案', 'error'); return; }
+  loadFile(f);
+  fileInput.value = '';
+});
+
+['dragenter','dragover'].forEach(e => dropzone.addEventListener(e, ev => { ev.preventDefault(); dropzone.classList.add('drag-over'); }));
+['dragleave','drop'].forEach(e => dropzone.addEventListener(e, ev => { ev.preventDefault(); dropzone.classList.remove('drag-over'); }));
+dropzone.addEventListener('drop', e => {
+  const f = e.dataTransfer.files[0];
+  if (f && f.type === 'application/pdf') loadFile(f);
+  else showToast('請上傳 PDF 格式的檔案', 'error');
+});
+
+changeFileBtn.addEventListener('click', reset);
+
+async function loadFile(file) {
+  currentFile = file;
+  fileNameEl.textContent = file.name;
+  fileMetaEl.textContent = formatFileSize(file.size);
+  pwdInput.value = '';
+  pwdInput.classList.remove('error');
+
+  uploadSection.style.display  = 'none';
+  optionsSection.style.display = 'block';
+  successWrap.style.display    = 'none';
+  progressWrap.style.display   = 'none';
+  setStep(stepEls, 1);
+
+  // 預先檢查加密狀態與演算法
+  try {
+    const buf = await readFileAsArrayBuffer(file);
+    cachedBuffer = new Uint8Array(buf);
+    const encInfo = await isEncrypted(cachedBuffer);
+    if (encInfo && encInfo.encrypted) {
+      const typeStr = encInfo.algorithm ? `${encInfo.algorithm} (${encInfo.keyLength || 128}-bit)` : '已受密碼保護';
+      fileMetaEl.textContent = `${formatFileSize(file.size)} · ${typeStr}`;
+    } else {
+      fileMetaEl.textContent = `${formatFileSize(file.size)} · 未加密`;
+      showToast('此 PDF 未受密碼保護，無需解鎖', 'info');
+    }
+  } catch(e) {
+    console.warn('檢查加密狀態失敗:', e);
+  }
+
+  setTimeout(() => pwdInput.focus(), 100);
+}
+
+// ── Password toggle ──
+togglePwd.addEventListener('click', () => {
+  const isText = pwdInput.type === 'text';
+  pwdInput.type = isText ? 'password' : 'text';
+  togglePwd.textContent = isText ? '👁' : '🙈';
+});
+
+// Allow Enter key to submit
+pwdInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter') unlockBtn.click();
+});
+
+// ── Unlock ──
+unlockBtn.addEventListener('click', async () => {
+  const pwd = pwdInput.value;
+  if (!pwd) { showToast('請輸入 PDF 密碼', 'error'); pwdInput.focus(); return; }
+  if (!currentFile) return;
+  await doUnlock(pwd);
+});
+
+async function doUnlock(password) {
+  optionsSection.style.display = 'none';
+  progressWrap.style.display   = 'block';
+  successWrap.style.display    = 'none';
+  setStep(stepEls, 2);
+
+  try {
+    setProgress(progressFill, progressText, 20, '讀取加密 PDF...');
+    let u8 = cachedBuffer;
+    if (!u8) {
+      const buf = await readFileAsArrayBuffer(currentFile);
+      u8 = new Uint8Array(buf);
+      cachedBuffer = u8;
+    }
+
+    // 檢查加密狀態
+    const encInfo = await isEncrypted(u8);
+    let decryptedBytes;
+
+    if (encInfo && encInfo.encrypted) {
+      setProgress(progressFill, progressText, 45, '驗證密碼並解密物件串流...');
+      decryptedBytes = await decryptPDF(u8, password);
+    } else {
+      // 檔案未加密，直接輸出
+      decryptedBytes = u8;
+    }
+
+    setProgress(progressFill, progressText, 85, '生成已解鎖文件...');
+    resultBlob = new Blob([decryptedBytes], { type: 'application/pdf' });
+
+    let pageInfo = '';
+    try {
+      const { PDFDocument } = PDFLib;
+      const testDoc = await PDFDocument.load(decryptedBytes, { ignoreEncryption: true });
+      pageInfo = `共 ${testDoc.getPageCount()} 頁，`;
+    } catch(e) {}
+
+    setProgress(progressFill, progressText, 100, '完成！');
+    successSub.textContent = `已成功移除 PDF 密碼保護（${pageInfo}${formatFileSize(resultBlob.size)}）`;
+
+    setTimeout(() => {
+      progressWrap.style.display = 'none';
+      successWrap.style.display  = 'block';
+      setStep(stepEls, 3);
+    }, 400);
+
+  } catch (err) {
+    progressWrap.style.display = 'none';
+    optionsSection.style.display = 'block';
+    setStep(stepEls, 1);
+
+    const errMsg = (err.message || '').toLowerCase();
+    if (errMsg.includes('incorrect password') || errMsg.includes('password does not match') || errMsg.includes('wrong_password')) {
+      showToast('❌ 密碼錯誤，請重新輸入', 'error');
+      pwdInput.classList.add('error');
+      pwdInput.focus();
+      pwdInput.select();
+    } else {
+      showToast('解鎖失敗：' + (err.message || '未知錯誤'), 'error');
+      console.error(err);
+    }
+  }
+}
+
+// Clear error state on input
+pwdInput.addEventListener('input', () => pwdInput.classList.remove('error'));
+
+// ── Download ──
+downloadBtn.addEventListener('click', () => {
+  if (!resultBlob || !currentFile) return;
+  const name = currentFile.name.replace(/\.pdf$/i, '') + '_unlocked.pdf';
+  downloadBlob(resultBlob, name);
+  showToast('✅ 下載成功！', 'success');
+});
+
+// ── Restart ──
+restartBtn.addEventListener('click', reset);
+
+function reset() {
+  currentFile  = null;
+  cachedBuffer = null;
+  resultBlob   = null;
+  pwdInput.value = '';
+  pwdInput.type  = 'password';
+  togglePwd.textContent = '👁';
+  pwdInput.classList.remove('error');
+  uploadSection.style.display  = 'block';
+  optionsSection.style.display = 'none';
+  successWrap.style.display    = 'none';
+  progressWrap.style.display   = 'none';
+  setStep(stepEls, 0);
+}
+</script>
+</body>
+</html>

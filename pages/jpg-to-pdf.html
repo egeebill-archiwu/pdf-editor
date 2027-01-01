@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>JPG 轉 PDF — PDF 編輯器</title>
+  <meta name="description" content="將 JPG、PNG 圖片合併轉換為 PDF，可拖曳調整順序，完全在瀏覽器本機執行。">
+  <link rel="stylesheet" href="../index.css">
+  <style>
+    /* ── Tool-specific ── */
+    .img2pdf-workspace {
+      max-width: 920px;
+      margin: 0 auto;
+      padding: 0 var(--sp-6) var(--sp-20);
+    }
+
+    /* Image queue grid */
+    .img-queue {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      gap: 12px;
+      margin-bottom: var(--sp-5);
+    }
+
+    .img-item {
+      border: 1px solid var(--clr-border);
+      border-radius: var(--r-md);
+      overflow: hidden;
+      position: relative;
+      cursor: grab;
+      transition: border-color 0.2s;
+      background: var(--clr-bg-2);
+    }
+
+    .img-item:hover { border-color: var(--clr-border-hov); }
+
+    .img-item.sortable-ghost {
+      opacity: 0.35;
+      border: 2px dashed var(--clr-primary);
+    }
+
+    .img-item.sortable-drag {
+      cursor: grabbing;
+      box-shadow: var(--shadow-md);
+      border-color: var(--clr-primary);
+      z-index: 100;
+    }
+
+    .img-item img {
+      width: 100%;
+      height: 110px;
+      object-fit: cover;
+      display: block;
+      pointer-events: none;
+    }
+
+    .img-item__footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 8px;
+      font-size: 0.7rem;
+      color: var(--clr-text-2);
+      border-top: 1px solid var(--clr-border);
+    }
+
+    .img-item__name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 80px;
+    }
+
+    .img-item__del {
+      background: none;
+      border: none;
+      color: var(--clr-text-3);
+      cursor: pointer;
+      font-size: 0.9rem;
+      transition: color 0.15s;
+      padding: 2px 4px;
+      line-height: 1;
+    }
+
+    .img-item__del:hover { color: #ef4444; }
+
+    .img-item__num {
+      position: absolute;
+      top: 6px;
+      left: 6px;
+      background: rgba(0,0,0,0.55);
+      color: #fff;
+      font-size: 0.7rem;
+      font-weight: 700;
+      border-radius: var(--r-full);
+      width: 20px;
+      height: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    /* Queue header */
+    .queue-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: var(--sp-3);
+      font-size: 0.875rem;
+      color: var(--clr-text-2);
+    }
+
+    .queue-count {
+      background: var(--clr-primary);
+      color: #fff;
+      border-radius: var(--r-full);
+      padding: 2px var(--sp-2);
+      font-size: 0.75rem;
+      font-weight: 600;
+      margin-left: var(--sp-2);
+    }
+
+    /* Settings panel */
+    .settings-panel {
+      background: var(--clr-bg-2);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--r-xl);
+      padding: var(--sp-5) var(--sp-6);
+      margin-bottom: var(--sp-5);
+    }
+
+    .settings-panel__title {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--clr-text);
+      margin-bottom: var(--sp-4);
+      display: flex;
+      align-items: center;
+      gap: var(--sp-2);
+    }
+
+    .settings-row {
+      display: flex;
+      gap: var(--sp-6);
+      flex-wrap: wrap;
+    }
+
+    .setting-item {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-3);
+    }
+
+    .setting-item__label {
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: var(--clr-text-2);
+      white-space: nowrap;
+    }
+
+    .setting-item select {
+      background: var(--clr-bg-3);
+      border: 1px solid var(--clr-border);
+      color: var(--clr-text);
+      padding: var(--sp-2) var(--sp-3);
+      border-radius: var(--r-sm);
+      font-size: 0.875rem;
+      font-family: inherit;
+      cursor: pointer;
+      transition: border-color var(--dur-fast);
+    }
+
+    .setting-item select:focus {
+      outline: none;
+      border-color: var(--clr-primary);
+    }
+
+    /* Action Bar */
+    .action-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--sp-4);
+      padding: var(--sp-5) var(--sp-6);
+      background: var(--clr-bg-2);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--r-xl);
+      flex-wrap: wrap;
+    }
+
+    .action-bar__hint {
+      font-size: 0.875rem;
+      color: var(--clr-text-2);
+      display: flex;
+      align-items: center;
+      gap: var(--sp-2);
+    }
+
+    .action-bar__hint .hint-icon { font-size: 1.2rem; }
+
+    .action-bar__actions {
+      display: flex;
+      gap: var(--sp-3);
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    /* Setting group for output name */
+    .setting-group {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-2);
+      font-size: 0.875rem;
+      color: var(--clr-text-2);
+    }
+
+    .setting-group label { font-weight: 500; }
+
+    .setting-group input[type="text"] {
+      background: var(--clr-bg-3);
+      border: 1px solid var(--clr-border);
+      color: var(--clr-text);
+      padding: var(--sp-2) var(--sp-3);
+      border-radius: var(--r-sm);
+      font-size: 0.875rem;
+      font-family: inherit;
+      width: 160px;
+      transition: border-color var(--dur-fast);
+    }
+
+    .setting-group input[type="text"]:focus {
+      outline: none;
+      border-color: var(--clr-primary);
+    }
+
+    .result-section { margin-top: var(--sp-8); }
+
+    /* Upload area for images */
+    .upload-area { margin-bottom: var(--sp-6); }
+  </style>
+</head>
+<body>
+
+<div class="bg-mesh"></div>
+
+<!-- Nav -->
+<nav class="navbar">
+  <div class="navbar__inner">
+    <a href="../index.html" class="navbar__brand">
+      <div class="navbar__brand-icon">📄</div>
+      <span class="navbar__brand-name">PDF 編輯器</span>
+    </a>
+  </div>
+</nav>
+
+<main class="main tool-page">
+
+  <!-- Tool Header -->
+  <header class="tool-header">
+    <a href="../index.html" class="tool-header__back">← 返回工具列表</a>
+    <div class="tool-header__icon">🖼️</div>
+    <h1 class="tool-header__title">JPG 轉 PDF</h1>
+    <p class="tool-header__desc">將 JPG / PNG 圖片合併轉換為單一 PDF，可拖曳調整順序。</p>
+
+    <!-- Steps -->
+    <div class="steps" id="steps">
+      <div class="step active" id="step-1">
+        <span class="step__num">1</span>
+        <span>上傳圖片</span>
+      </div>
+      <div class="step-sep"></div>
+      <div class="step" id="step-2">
+        <span class="step__num">2</span>
+        <span>調整順序</span>
+      </div>
+      <div class="step-sep"></div>
+      <div class="step" id="step-3">
+        <span class="step__num">3</span>
+        <span>合併下載</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Workspace -->
+  <div class="img2pdf-workspace">
+
+    <!-- Upload Area -->
+    <div class="upload-area" id="upload-area">
+      <div class="dropzone" id="dropzone">
+        <span class="dropzone__icon">🖼️</span>
+        <h2 class="dropzone__title">拖曳圖片至此</h2>
+        <p class="dropzone__sub">支援 JPG / JPEG / PNG，可一次選取多張</p>
+        <button class="btn btn--primary" id="select-btn" type="button">選取圖片檔案</button>
+        <input type="file" id="file-input" accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+               multiple style="display:none">
+      </div>
+    </div>
+
+    <!-- Queue Section -->
+    <div id="queue-section" style="display:none">
+
+      <div class="queue-header">
+        <span>
+          已選取的圖片
+          <span class="queue-count" id="queue-count">0</span>
+        </span>
+        <button class="btn btn--secondary" id="add-more-btn" type="button"
+                style="padding:6px 14px; font-size:0.8rem">
+          ＋ 新增更多
+        </button>
+      </div>
+
+      <!-- Image grid (Sortable) -->
+      <div class="img-queue" id="img-queue"></div>
+
+      <!-- Settings -->
+      <div class="settings-panel">
+        <div class="settings-panel__title">⚙️ PDF 設定</div>
+        <div class="settings-row">
+          <div class="setting-item">
+            <span class="setting-item__label">頁面大小</span>
+            <select id="page-size">
+              <option value="a4">A4（210×297mm）</option>
+              <option value="fit">符合圖片大小</option>
+            </select>
+          </div>
+          <div class="setting-item">
+            <span class="setting-item__label">頁面方向</span>
+            <select id="page-orient">
+              <option value="auto">自動（依圖片）</option>
+              <option value="portrait">縱向</option>
+              <option value="landscape">橫向</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Action -->
+      <div class="action-bar">
+        <div class="action-bar__hint">
+          <span class="hint-icon">💡</span>
+          拖曳圖片可調整在 PDF 中的頁面順序
+        </div>
+        <div class="action-bar__actions">
+          <div class="setting-group">
+            <label for="output-name">檔名：</label>
+            <input type="text" id="output-name" value="圖片轉PDF" placeholder="輸出檔名">
+          </div>
+          <button class="btn btn--primary btn--lg" id="convert-btn" type="button">
+            📄 轉換為 PDF
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Progress & Result -->
+    <div class="result-section">
+      <div class="progress-wrap" id="progress-wrap" style="display:none">
+        <p style="font-size:1.125rem; font-weight:600; margin-bottom:var(--sp-4)">正在建立 PDF...</p>
+        <div class="progress-bar-track">
+          <div class="progress-bar-fill" id="progress-fill"></div>
+        </div>
+        <p class="progress-text" id="progress-text">準備中...</p>
+      </div>
+
+      <div class="success-wrap" id="success-wrap">
+        <div class="success-icon">✅</div>
+        <h2 class="success-title">PDF 建立完成！</h2>
+        <p class="success-sub" id="success-desc">PDF 已準備好下載</p>
+        <div style="display:flex; gap:var(--sp-3); justify-content:center; flex-wrap:wrap;">
+          <button class="btn btn--primary btn--lg" id="download-btn" type="button">
+            ⬇ 下載 PDF
+          </button>
+          <button class="btn btn--secondary btn--lg" id="restart-btn" type="button">
+            重新開始
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /img2pdf-workspace -->
+</main>
+
+<footer class="footer">
+  <p class="footer__text">所有 PDF 處理皆在瀏覽器本機執行，不上傳伺服器 🔒</p>
+</footer>
+
+<!-- pdf-lib -->
+<script src="../js/lib/pdf-lib.min.js"></script>
+<!-- SortableJS -->
+<script src="../js/lib/sortable.min.js"></script>
+<!-- Utils -->
+<script src="../js/utils.js"></script>
+
+<script>
+// ═══════════════════════════════════════════════════
+// JPG/PNG → PDF — 主程式
+// ═══════════════════════════════════════════════════
+
+const fileInput    = document.getElementById('file-input');
+const dropzone     = document.getElementById('dropzone');
+const selectBtn    = document.getElementById('select-btn');
+const addMoreBtn   = document.getElementById('add-more-btn');
+const uploadArea   = document.getElementById('upload-area');
+const queueSection = document.getElementById('queue-section');
+const imgQueue     = document.getElementById('img-queue');
+const queueCount   = document.getElementById('queue-count');
+const convertBtn   = document.getElementById('convert-btn');
+const downloadBtn  = document.getElementById('download-btn');
+const restartBtn   = document.getElementById('restart-btn');
+const progressWrap = document.getElementById('progress-wrap');
+const progressFill = document.getElementById('progress-fill');
+const progressText = document.getElementById('progress-text');
+const successWrap  = document.getElementById('success-wrap');
+const successDesc  = document.getElementById('success-desc');
+const outputName   = document.getElementById('output-name');
+const pageSizeSel  = document.getElementById('page-size');
+const pageOrient   = document.getElementById('page-orient');
+
+const stepEls = [
+  document.getElementById('step-1'),
+  document.getElementById('step-2'),
+  document.getElementById('step-3')
+];
+
+// A4 dimensions in points (72 pt = 1 inch; A4 = 210×297mm)
+const A4_W = 595.28;  // pt
+const A4_H = 841.89;  // pt
+
+// ── State ──
+let imageObjects = [];  // { id, file, url }
+let resultBlob   = null;
+
+// ── SortableJS ──
+const sortable = Sortable.create(imgQueue, {
+  animation: 180,
+  ghostClass: 'sortable-ghost',
+  dragClass:  'sortable-drag',
+  onEnd() { reindexNums(); }
+});
+
+// ── File buttons ──
+selectBtn.addEventListener('click', () => fileInput.click());
+addMoreBtn.addEventListener('click', () => fileInput.click());
+
+fileInput.addEventListener('change', () => {
+  const files = [...fileInput.files].filter(f =>
+    f.type === 'image/jpeg' || f.type === 'image/png'
+  );
+  if (!files.length) { showToast('請選取 JPG 或 PNG 格式的圖片', 'error'); return; }
+  addFiles(files);
+  fileInput.value = '';
+});
+
+// ── Drag & Drop (images) ──
+['dragenter', 'dragover'].forEach(evt => {
+  dropzone.addEventListener(evt, e => { e.preventDefault(); dropzone.classList.add('drag-over'); });
+});
+['dragleave', 'drop'].forEach(evt => {
+  dropzone.addEventListener(evt, e => { e.preventDefault(); dropzone.classList.remove('drag-over'); });
+});
+dropzone.addEventListener('drop', e => {
+  const files = [...e.dataTransfer.files].filter(f =>
+    f.type === 'image/jpeg' || f.type === 'image/png'
+  );
+  if (files.length) addFiles(files);
+  else showToast('請上傳 JPG 或 PNG 格式的圖片', 'error');
+});
+
+// ── Add files ──
+function addFiles(files) {
+  files.forEach(file => {
+    const id  = Date.now() + Math.random();
+    const url = URL.createObjectURL(file);
+    imageObjects.push({ id, file, url });
+    renderImgItem({ id, file, url });
+  });
+  updateQueueUI();
+  setStep(stepEls, 1);
+}
+
+// ── Render image item ──
+function renderImgItem({ id, file, url }) {
+  const item = document.createElement('div');
+  item.className = 'img-item';
+  item.dataset.id = id;
+  item.innerHTML = `
+    <span class="img-item__num">?</span>
+    <img src="${url}" alt="${file.name}" loading="lazy">
+    <div class="img-item__footer">
+      <span class="img-item__name" title="${file.name}">${file.name}</span>
+      <button class="img-item__del" title="移除" data-id="${id}" type="button">✕</button>
+    </div>
+  `;
+  item.querySelector('.img-item__del').addEventListener('click', () => removeFile(id));
+  imgQueue.appendChild(item);
+}
+
+// ── Remove file ──
+function removeFile(id) {
+  const obj = imageObjects.find(o => o.id === id);
+  if (obj) URL.revokeObjectURL(obj.url);
+  imageObjects = imageObjects.filter(o => o.id !== id);
+  const el = imgQueue.querySelector(`[data-id="${id}"]`);
+  if (el) {
+    el.style.transition = 'opacity 0.2s';
+    el.style.opacity = '0';
+    setTimeout(() => { el.remove(); reindexNums(); updateQueueUI(); }, 200);
+  } else {
+    updateQueueUI();
+  }
+}
+
+// ── Reindex numbers ──
+function reindexNums() {
+  imgQueue.querySelectorAll('.img-item').forEach((item, i) => {
+    const num = item.querySelector('.img-item__num');
+    if (num) num.textContent = i + 1;
+  });
+}
+
+// ── Update UI ──
+function updateQueueUI() {
+  const count = imageObjects.length;
+  queueCount.textContent = count;
+  if (count === 0) {
+    queueSection.style.display = 'none';
+    uploadArea.style.display = 'block';
+    setStep(stepEls, 0);
+  } else {
+    queueSection.style.display = 'block';
+    reindexNums();
+  }
+}
+
+// ── Get ordered files (follows DOM order) ──
+function getOrderedItems() {
+  const items = imgQueue.querySelectorAll('.img-item');
+  return [...items].map(item => {
+    const id = parseFloat(item.dataset.id);
+    return imageObjects.find(o => o.id === id);
+  }).filter(Boolean);
+}
+
+// ── Convert ──
+convertBtn.addEventListener('click', async () => {
+  const items = getOrderedItems();
+  if (!items.length) { showToast('請先選取圖片', 'error'); return; }
+  await doConvert(items);
+});
+
+async function doConvert(items) {
+  queueSection.style.display = 'none';
+  progressWrap.style.display = 'block';
+  successWrap.style.display  = 'none';
+  setStep(stepEls, 2);
+
+  try {
+    const { PDFDocument } = PDFLib;
+    const doc = await PDFDocument.create();
+    const pageSize = pageSizeSel.value;
+    const orient   = pageOrient.value;
+
+    for (let i = 0; i < items.length; i++) {
+      const pct = Math.round((i / items.length) * 90);
+      setProgress(progressFill, progressText, pct, `正在處理第 ${i + 1} / ${items.length} 張圖片...`);
+
+      const { file } = items[i];
+      const buf = await readFileAsArrayBuffer(file);
+      const isJpg = file.type === 'image/jpeg';
+
+      let embeddedImg;
+      try {
+        embeddedImg = isJpg
+          ? await doc.embedJpg(buf)
+          : await doc.embedPng(buf);
+      } catch (e) {
+        // If embedJpg fails (e.g. CMYK), try PNG fallback via canvas
+        const img = await loadImageBitmap(buf, file.type);
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width; canvas.height = img.height;
+        canvas.getContext('2d').drawImage(img, 0, 0);
+        const pngBuf = await new Promise(res => canvas.toBlob(b => b.arrayBuffer().then(res), 'image/png'));
+        embeddedImg = await doc.embedPng(pngBuf);
+        img.close && img.close();
+      }
+
+      const imgW = embeddedImg.width;
+      const imgH = embeddedImg.height;
+
+      let pageW, pageH;
+
+      if (pageSize === 'a4') {
+        // Determine orientation
+        let usePortrait;
+        if (orient === 'portrait')   usePortrait = true;
+        else if (orient === 'landscape') usePortrait = false;
+        else usePortrait = imgH >= imgW; // auto
+
+        pageW = usePortrait ? A4_W : A4_H;
+        pageH = usePortrait ? A4_H : A4_W;
+      } else {
+        // Fit to image
+        pageW = imgW;
+        pageH = imgH;
+        if (orient === 'portrait' && imgW > imgH)   { pageW = imgH; pageH = imgW; }
+        if (orient === 'landscape' && imgH > imgW)  { pageW = imgH; pageH = imgW; }
+      }
+
+      const page = doc.addPage([pageW, pageH]);
+
+      // Scale image to fit page while keeping aspect ratio
+      const scale = Math.min(pageW / imgW, pageH / imgH);
+      const drawW = imgW * scale;
+      const drawH = imgH * scale;
+      const x = (pageW - drawW) / 2;
+      const y = (pageH - drawH) / 2;
+
+      page.drawImage(embeddedImg, { x, y, width: drawW, height: drawH });
+    }
+
+    setProgress(progressFill, progressText, 95, '儲存 PDF...');
+
+    const bytes = await doc.save();
+    resultBlob = new Blob([bytes], { type: 'application/pdf' });
+
+    setProgress(progressFill, progressText, 100, '完成！');
+
+    setTimeout(() => {
+      progressWrap.style.display = 'none';
+      successWrap.style.display  = 'block';
+      successDesc.textContent = `共 ${items.length} 張圖片，已合併為 ${items.length} 頁 PDF`;
+      setStep(stepEls, 3);
+    }, 400);
+
+  } catch (err) {
+    progressWrap.style.display = 'none';
+    queueSection.style.display = 'block';
+    showToast('轉換失敗：' + (err.message || '未知錯誤'), 'error');
+    console.error(err);
+    setStep(stepEls, 1);
+  }
+}
+
+// ── Helper: load image as ImageBitmap ──
+function loadImageBitmap(buf, type) {
+  return createImageBitmap(new Blob([buf], { type }));
+}
+
+// ── Download ──
+downloadBtn.addEventListener('click', () => {
+  if (!resultBlob) return;
+  const name = (outputName.value.trim() || '圖片轉PDF') + '.pdf';
+  downloadBlob(resultBlob, name);
+  showToast('✅ 下載成功！', 'success');
+});
+
+// ── Restart ──
+restartBtn.addEventListener('click', () => {
+  imageObjects.forEach(o => URL.revokeObjectURL(o.url));
+  imageObjects = [];
+  resultBlob = null;
+  imgQueue.innerHTML = '';
+  successWrap.style.display  = 'none';
+  progressWrap.style.display = 'none';
+  queueSection.style.display = 'none';
+  uploadArea.style.display   = 'block';
+  setStep(stepEls, 0);
+  showToast('已重置，可重新上傳圖片', 'info');
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>移除頁面 — PDF 編輯器</title>
+  <meta name="description" content="從 PDF 中移除不需要的頁面，點擊縮圖標記要刪除的頁面，完全在瀏覽器本機執行。">
+  <link rel="stylesheet" href="../index.css">
+  <style>
+    /* ── Tool-specific ── */
+    .remove-workspace {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 0 var(--sp-6) var(--sp-20);
+    }
+
+    /* Thumbnail Grid */
+    .thumb-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 12px;
+      margin-top: var(--sp-6);
+    }
+
+    .thumb-item {
+      border: 2px solid var(--clr-border);
+      border-radius: var(--r-md);
+      overflow: hidden;
+      cursor: pointer;
+      position: relative;
+      transition: all 0.2s;
+      background: var(--clr-bg-2);
+      user-select: none;
+    }
+
+    .thumb-item:hover {
+      border-color: rgba(239, 68, 68, 0.5);
+    }
+
+    .thumb-item.marked {
+      border-color: #ef4444;
+      box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.2);
+    }
+
+    .thumb-item__overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(239, 68, 68, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.5rem;
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+
+    .thumb-item.marked .thumb-item__overlay {
+      opacity: 1;
+    }
+
+    .thumb-item__canvas {
+      width: 100%;
+      display: block;
+      background: #fff;
+    }
+
+    .thumb-item__label {
+      text-align: center;
+      padding: 6px;
+      font-size: 0.75rem;
+      color: var(--clr-text-2);
+      background: var(--clr-bg-2);
+    }
+
+    /* Toolbar */
+    .thumb-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--sp-3);
+      flex-wrap: wrap;
+      margin-top: var(--sp-4);
+      padding: var(--sp-3) var(--sp-4);
+      background: var(--clr-bg-2);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--r-lg);
+    }
+
+    .thumb-toolbar__left {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-3);
+      flex-wrap: wrap;
+    }
+
+    .selected-count {
+      font-size: 0.875rem;
+      color: var(--clr-text-2);
+    }
+
+    .selected-count strong {
+      color: #ef4444;
+    }
+
+    /* Warning */
+    .warn-banner {
+      display: none;
+      align-items: center;
+      gap: var(--sp-2);
+      padding: var(--sp-3) var(--sp-4);
+      background: rgba(239, 68, 68, 0.1);
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      border-radius: var(--r-md);
+      color: #ef4444;
+      font-size: 0.875rem;
+      margin-top: var(--sp-3);
+    }
+
+    .warn-banner.visible {
+      display: flex;
+    }
+
+    /* Action bar */
+    .action-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--sp-4);
+      margin-top: var(--sp-6);
+      padding: var(--sp-5) var(--sp-6);
+      background: var(--clr-bg-2);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--r-xl);
+      flex-wrap: wrap;
+    }
+
+    .action-bar__hint {
+      font-size: 0.875rem;
+      color: var(--clr-text-2);
+      display: flex;
+      align-items: center;
+      gap: var(--sp-2);
+    }
+
+    .action-bar__hint span { font-size: 1.2rem; }
+
+    .setting-group {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-2);
+      font-size: 0.875rem;
+      color: var(--clr-text-2);
+    }
+
+    .setting-group label { font-weight: 500; }
+
+    .setting-group input[type="text"] {
+      background: var(--clr-bg-3);
+      border: 1px solid var(--clr-border);
+      color: var(--clr-text);
+      padding: var(--sp-2) var(--sp-3);
+      border-radius: var(--r-sm);
+      font-size: 0.875rem;
+      font-family: inherit;
+      width: 180px;
+      transition: border-color var(--dur-fast);
+    }
+
+    .setting-group input[type="text"]:focus {
+      outline: none;
+      border-color: var(--clr-primary);
+    }
+
+    /* Result */
+    .result-section { margin-top: var(--sp-8); }
+
+    /* Loading */
+    .thumb-loading {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: var(--sp-3);
+      padding: var(--sp-16) 0;
+      color: var(--clr-text-3);
+      font-size: 0.875rem;
+    }
+
+    .thumb-loading__spinner {
+      width: 32px;
+      height: 32px;
+      border: 3px solid var(--clr-border);
+      border-top-color: var(--clr-primary);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body>
+
+<div class="bg-mesh"></div>
+
+<!-- Nav -->
+<nav class="navbar">
+  <div class="navbar__inner">
+    <a href="../index.html" class="navbar__brand">
+      <div class="navbar__brand-icon">📄</div>
+      <span class="navbar__brand-name">PDF 編輯器</span>
+    </a>
+  </div>
+</nav>
+
+<main class="main tool-page">
+
+  <!-- Tool Header -->
+  <header class="tool-header">
+    <a href="../index.html" class="tool-header__back">← 返回工具列表</a>
+    <div class="tool-header__icon">🗑️</div>
+    <h1 class="tool-header__title">移除頁面</h1>
+    <p class="tool-header__desc">點擊縮圖標記要刪除的頁面，產生移除後的新 PDF。</p>
+
+    <!-- Steps -->
+    <div class="steps" id="steps">
+      <div class="step active" id="step-1">
+        <span class="step__num">1</span>
+        <span>上傳檔案</span>
+      </div>
+      <div class="step-sep"></div>
+      <div class="step" id="step-2">
+        <span class="step__num">2</span>
+        <span>勾選頁面</span>
+      </div>
+      <div class="step-sep"></div>
+      <div class="step" id="step-3">
+        <span class="step__num">3</span>
+        <span>儲存下載</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Workspace -->
+  <div class="remove-workspace">
+
+    <!-- Upload Area -->
+    <div id="upload-area">
+      <div class="dropzone" id="dropzone">
+        <span class="dropzone__icon">📂</span>
+        <h2 class="dropzone__title">拖曳 PDF 檔案至此</h2>
+        <p class="dropzone__sub">或點擊下方按鈕選取 PDF 檔案</p>
+        <button class="btn btn--primary" id="select-btn" type="button">選取 PDF 檔案</button>
+        <input type="file" id="file-input" accept=".pdf,application/pdf" style="display:none">
+      </div>
+    </div>
+
+    <!-- Thumbnail Section -->
+    <div id="thumb-section" style="display:none">
+
+      <!-- Toolbar -->
+      <div class="thumb-toolbar">
+        <div class="thumb-toolbar__left">
+          <button class="btn btn--secondary" id="select-all-btn" type="button">全選</button>
+          <button class="btn btn--secondary" id="deselect-all-btn" type="button">取消全選</button>
+          <span class="selected-count" id="selected-count">已選取 <strong>0</strong> 頁</span>
+        </div>
+        <button class="btn btn--secondary" id="reupload-btn" type="button">重新上傳</button>
+      </div>
+
+      <!-- Warning -->
+      <div class="warn-banner" id="warn-banner">
+        ⚠️ 不可移除全部頁面，請至少保留 1 頁。
+      </div>
+
+      <!-- Loading State -->
+      <div class="thumb-loading" id="thumb-loading">
+        <div class="thumb-loading__spinner"></div>
+        <p>正在渲染頁面縮圖...</p>
+      </div>
+
+      <!-- Grid -->
+      <div class="thumb-grid" id="thumb-grid"></div>
+
+      <!-- Action Bar -->
+      <div class="action-bar">
+        <div class="action-bar__hint">
+          <span>💡</span>
+          點擊縮圖標記要刪除的頁面（紅色遮罩表示將被移除）
+        </div>
+        <div style="display:flex; align-items:center; gap:var(--sp-4); flex-wrap:wrap;">
+          <div class="setting-group">
+            <label for="output-name">輸出檔名：</label>
+            <input type="text" id="output-name" value="移除頁面後" placeholder="輸出檔名">
+          </div>
+          <button class="btn btn--primary btn--lg" id="remove-btn" type="button">
+            🗑️ 移除並下載
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Progress + Success -->
+    <div class="result-section">
+      <div class="progress-wrap" id="progress-wrap" style="display:none">
+        <p style="font-size:1.125rem; font-weight:600; margin-bottom:var(--sp-4)">
+          正在處理 PDF...
+        </p>
+        <div class="progress-bar-track">
+          <div class="progress-bar-fill" id="progress-fill"></div>
+        </div>
+        <p class="progress-text" id="progress-text">準備中...</p>
+      </div>
+
+      <div class="success-wrap" id="success-wrap">
+        <div class="success-icon">✅</div>
+        <h2 class="success-title">移除完成！</h2>
+        <p class="success-sub" id="success-desc">PDF 已成功處理</p>
+        <div style="display:flex; gap:var(--sp-3); justify-content:center; flex-wrap:wrap;">
+          <button class="btn btn--primary btn--lg" id="download-btn" type="button">
+            ⬇ 下載 PDF
+          </button>
+          <button class="btn btn--secondary btn--lg" id="restart-btn" type="button">
+            重新開始
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /remove-workspace -->
+</main>
+
+<footer class="footer">
+  <p class="footer__text">所有 PDF 處理皆在瀏覽器本機執行，不上傳伺服器 🔒</p>
+</footer>
+
+<!-- pdf-lib -->
+<script src="../js/lib/pdf-lib.min.js"></script>
+<script src="../js/lib/pdf.min.js"></script>
+<!-- Utils -->
+<script src="../js/utils.js"></script>
+
+<!-- PDF.js -->
+<script>
+const pdfjsLib = window.pdfjsLib || window['pdfjs-dist/build/pdf'];
+pdfjsLib.GlobalWorkerOptions.workerSrc = '../js/lib/pdf.worker.min.js';
+
+// ═══════════════════════════════════════════════════
+// REMOVE PAGES — 主程式
+// ═══════════════════════════════════════════════════
+
+const fileInput      = document.getElementById('file-input');
+const dropzone       = document.getElementById('dropzone');
+const selectBtn      = document.getElementById('select-btn');
+const uploadArea     = document.getElementById('upload-area');
+const thumbSection   = document.getElementById('thumb-section');
+const thumbGrid      = document.getElementById('thumb-grid');
+const thumbLoading   = document.getElementById('thumb-loading');
+const selectAllBtn   = document.getElementById('select-all-btn');
+const deselectAllBtn = document.getElementById('deselect-all-btn');
+const selectedCountEl= document.getElementById('selected-count');
+const warnBanner     = document.getElementById('warn-banner');
+const reuploadBtn    = document.getElementById('reupload-btn');
+const removeBtn      = document.getElementById('remove-btn');
+const downloadBtn    = document.getElementById('download-btn');
+const restartBtn     = document.getElementById('restart-btn');
+const progressWrap   = document.getElementById('progress-wrap');
+const progressFill   = document.getElementById('progress-fill');
+const progressText   = document.getElementById('progress-text');
+const successWrap    = document.getElementById('success-wrap');
+const successDesc    = document.getElementById('success-desc');
+const outputName     = document.getElementById('output-name');
+const stepEls        = [
+  document.getElementById('step-1'),
+  document.getElementById('step-2'),
+  document.getElementById('step-3')
+];
+
+// ── State ──
+let currentFile = null;
+let totalPages  = 0;
+let markedPages = new Set(); // 0-indexed pages to remove
+let resultBlob  = null;
+
+// ── Upload ──
+selectBtn.addEventListener('click', () => fileInput.click());
+
+fileInput.addEventListener('change', () => {
+  const file = fileInput.files[0];
+  if (!file) return;
+  if (file.type !== 'application/pdf') {
+    showToast('請選取 PDF 格式的檔案', 'error'); return;
+  }
+  loadPDF(file);
+  fileInput.value = '';
+});
+
+// ── Drag & Drop ──
+['dragenter', 'dragover'].forEach(evt => {
+  dropzone.addEventListener(evt, e => { e.preventDefault(); dropzone.classList.add('drag-over'); });
+});
+['dragleave', 'drop'].forEach(evt => {
+  dropzone.addEventListener(evt, e => { e.preventDefault(); dropzone.classList.remove('drag-over'); });
+});
+dropzone.addEventListener('drop', e => {
+  const files = [...e.dataTransfer.files].filter(f => f.type === 'application/pdf');
+  if (files.length) loadPDF(files[0]);
+  else showToast('請上傳 PDF 格式的檔案', 'error');
+});
+
+// ── Load PDF & Render Thumbnails ──
+async function loadPDF(file) {
+  currentFile = file;
+  markedPages = new Set();
+  resultBlob  = null;
+
+  uploadArea.style.display   = 'none';
+  thumbSection.style.display = 'block';
+  thumbGrid.innerHTML        = '';
+  thumbLoading.style.display = 'flex';
+
+  setStep(stepEls, 1);
+
+  try {
+    const buf    = await readFileAsArrayBuffer(file);
+    const pdfDoc = await pdfjsLib.getDocument({ data: buf }).promise;
+    totalPages   = pdfDoc.numPages;
+
+    thumbLoading.style.display = 'none';
+
+    for (let i = 1; i <= totalPages; i++) {
+      const canvas = await renderPageThumb(pdfDoc, i, 160);
+      canvas.className = 'thumb-item__canvas';
+
+      const item = document.createElement('div');
+      item.className = 'thumb-item';
+      item.dataset.page = i - 1; // 0-indexed
+
+      const overlay = document.createElement('div');
+      overlay.className = 'thumb-item__overlay';
+      overlay.textContent = '🗑️';
+
+      const label = document.createElement('div');
+      label.className = 'thumb-item__label';
+      label.textContent = `第 ${i} 頁`;
+
+      item.appendChild(canvas);
+      item.appendChild(overlay);
+      item.appendChild(label);
+
+      item.addEventListener('click', () => toggleMark(item));
+      thumbGrid.appendChild(item);
+    }
+
+    updateCountUI();
+  } catch (err) {
+    thumbLoading.style.display = 'none';
+    showToast('PDF 載入失敗：' + (err.message || '未知錯誤'), 'error');
+    console.error(err);
+    resetToUpload();
+  }
+}
+
+// ── Toggle Mark ──
+function toggleMark(item) {
+  const pageIdx = parseInt(item.dataset.page, 10);
+  if (markedPages.has(pageIdx)) {
+    markedPages.delete(pageIdx);
+    item.classList.remove('marked');
+  } else {
+    markedPages.add(pageIdx);
+    item.classList.add('marked');
+  }
+  updateCountUI();
+}
+
+// ── Select / Deselect All ──
+selectAllBtn.addEventListener('click', () => {
+  thumbGrid.querySelectorAll('.thumb-item').forEach(item => {
+    const idx = parseInt(item.dataset.page, 10);
+    markedPages.add(idx);
+    item.classList.add('marked');
+  });
+  updateCountUI();
+});
+
+deselectAllBtn.addEventListener('click', () => {
+  markedPages.clear();
+  thumbGrid.querySelectorAll('.thumb-item').forEach(item => {
+    item.classList.remove('marked');
+  });
+  updateCountUI();
+});
+
+// ── Update Count UI ──
+function updateCountUI() {
+  const count = markedPages.size;
+  selectedCountEl.innerHTML = `已選取 <strong>${count}</strong> 頁`;
+  const allMarked = count >= totalPages;
+  warnBanner.classList.toggle('visible', allMarked);
+}
+
+// ── Re-upload ──
+reuploadBtn.addEventListener('click', resetToUpload);
+
+function resetToUpload() {
+  currentFile = null;
+  totalPages  = 0;
+  markedPages = new Set();
+  resultBlob  = null;
+  thumbGrid.innerHTML = '';
+  thumbSection.style.display = 'none';
+  uploadArea.style.display   = 'block';
+  progressWrap.style.display = 'none';
+  successWrap.style.display  = 'none';
+  setStep(stepEls, 0);
+}
+
+// ── Remove Pages ──
+removeBtn.addEventListener('click', async () => {
+  if (markedPages.size === 0) {
+    showToast('請至少選取一頁要移除', 'error'); return;
+  }
+  if (markedPages.size >= totalPages) {
+    showToast('不可移除全部頁面，請至少保留 1 頁', 'error'); return;
+  }
+  await doRemove();
+});
+
+async function doRemove() {
+  thumbSection.style.display = 'none';
+  progressWrap.style.display = 'block';
+  successWrap.style.display  = 'none';
+  setStep(stepEls, 2);
+
+  try {
+    const { PDFDocument } = PDFLib;
+
+    setProgress(progressFill, progressText, 10, '讀取 PDF...');
+    const buf    = await readFileAsArrayBuffer(currentFile);
+    const srcDoc = await PDFDocument.load(buf, { ignoreEncryption: true });
+    const newDoc = await PDFDocument.create();
+
+    const keepIndices = [];
+    for (let i = 0; i < totalPages; i++) {
+      if (!markedPages.has(i)) keepIndices.push(i);
+    }
+
+    setProgress(progressFill, progressText, 40, '複製保留頁面...');
+    const pages = await newDoc.copyPages(srcDoc, keepIndices);
+    pages.forEach(p => newDoc.addPage(p));
+
+    setProgress(progressFill, progressText, 85, '正在儲存...');
+    const bytes = await newDoc.save();
+    resultBlob  = new Blob([bytes], { type: 'application/pdf' });
+
+    setProgress(progressFill, progressText, 100, '完成！');
+
+    setTimeout(() => {
+      progressWrap.style.display = 'none';
+      successWrap.style.display  = 'block';
+      successDesc.textContent =
+        `已移除 ${markedPages.size} 頁，剩餘 ${keepIndices.length} 頁`;
+      setStep(stepEls, 3);
+    }, 400);
+
+  } catch (err) {
+    progressWrap.style.display = 'none';
+    thumbSection.style.display = 'block';
+    showToast('處理失敗：' + (err.message || '未知錯誤'), 'error');
+    console.error(err);
+    setStep(stepEls, 1);
+  }
+}
+
+// ── Download ──
+downloadBtn.addEventListener('click', () => {
+  if (!resultBlob) return;
+  const name = (outputName.value.trim() || '移除頁面後') + '.pdf';
+  downloadBlob(resultBlob, name);
+  showToast('✅ 下載成功！', 'success');
+});
+
+// ── Restart ──
+restartBtn.addEventListener('click', () => {
+  successWrap.style.display  = 'none';
+  progressWrap.style.display = 'none';
+  resetToUpload();
+  showToast('已重置，可重新上傳 PDF', 'info');
+});
+</script>
+</body>
+</html>

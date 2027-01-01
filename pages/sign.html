@@ -1,0 +1,1280 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PDF 簽名 — PDF 編輯器</title>
+  <meta name="description" content="線上繪製手寫簽名或上傳去背簽名圖片，自由拖曳擺放到 PDF 文件指定位置並合成下載，完全在本機瀏覽器安全執行。">
+  <link rel="stylesheet" href="../index.css">
+  <style>
+    /* ── Sign Tool Workspace ── */
+    .sign-container {
+      display: grid;
+      grid-template-columns: 280px 1fr;
+      gap: var(--sp-6);
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0 var(--sp-6) var(--sp-20);
+    }
+
+    @media (max-width: 900px) {
+      .sign-container {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* Left Sidebar: Controls & Signatures */
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-5);
+    }
+
+    .panel-card {
+      background: var(--clr-bg-2);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--r-xl);
+      padding: var(--sp-5);
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-4);
+    }
+
+    .panel-card__title {
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--clr-text);
+      display: flex;
+      align-items: center;
+      gap: var(--sp-2);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      padding-bottom: var(--sp-2);
+    }
+
+    /* Signature Library list */
+    .sig-list {
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-3);
+      max-height: 250px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .sig-item {
+      background: var(--clr-bg-3);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--r-md);
+      padding: var(--sp-2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      transition: all var(--dur-fast);
+      position: relative;
+    }
+
+    .sig-item:hover {
+      border-color: var(--clr-primary);
+      box-shadow: 0 0 10px rgba(238, 108, 77, 0.15);
+    }
+
+    .sig-item__img {
+      max-height: 48px;
+      max-width: 160px;
+      object-fit: contain;
+      pointer-events: none;
+    }
+
+    .sig-item__del {
+      border: none;
+      background: none;
+      color: var(--clr-text-3);
+      font-size: 1.1rem;
+      cursor: pointer;
+      padding: var(--sp-2);
+      border-radius: var(--r-sm);
+      transition: all var(--dur-fast);
+    }
+
+    .sig-item__del:hover {
+      color: #ef4444;
+      background: rgba(239, 68, 68, 0.15);
+    }
+
+    /* Creator Tabs */
+    .creator-tabs {
+      display: flex;
+      border-bottom: 2px solid var(--clr-bg-3);
+    }
+
+    .creator-tab {
+      flex: 1;
+      padding: var(--sp-2) 0;
+      text-align: center;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--clr-text-2);
+      border: none;
+      background: none;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      margin-bottom: -2px;
+      transition: all var(--dur-fast);
+    }
+
+    .creator-tab.active {
+      color: var(--clr-primary);
+      border-bottom-color: var(--clr-primary);
+    }
+
+    /* Draw Pad */
+    .pad-container {
+      background: #fff;
+      border-radius: var(--r-md);
+      position: relative;
+      touch-action: none;
+      overflow: hidden;
+      aspect-ratio: 16/9;
+    }
+
+    #draw-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: crosshair;
+    }
+
+    .pad-controls {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: var(--sp-2);
+    }
+
+    .color-picker {
+      display: flex;
+      gap: 6px;
+    }
+
+    .color-dot {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      cursor: pointer;
+      transition: transform var(--dur-fast);
+    }
+
+    .color-dot.active {
+      transform: scale(1.2);
+      border-color: #fff;
+    }
+
+    /* Right Main Editor Window */
+    .editor {
+      display: flex;
+      flex-direction: column;
+      gap: var(--sp-4);
+      min-width: 0;
+    }
+
+    .page-nav {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: var(--sp-4);
+      background: var(--clr-bg-2);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--r-md);
+      padding: var(--sp-2) var(--sp-4);
+    }
+
+    .page-indicator {
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: var(--clr-text-2);
+    }
+
+    /* Outer Wrapper for zoom/scaling and styling */
+    .preview-container {
+      background: var(--clr-bg-3);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--r-xl);
+      padding: var(--sp-8);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 480px;
+      overflow: auto;
+      position: relative;
+      user-select: none;
+    }
+
+    /* Page container containing rendered canvas & overlays */
+    .page-wrapper {
+      position: relative;
+      box-shadow: var(--shadow-lg);
+      background: white;
+    }
+
+    #pdf-canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+      pointer-events: none;
+    }
+
+    /* Interactive overlay for signatures placement */
+    .overlay-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: auto;
+      overflow: hidden;
+    }
+
+    /* Signature Placement Box */
+    .sig-box {
+      position: absolute;
+      border: 2px dashed var(--clr-primary);
+      cursor: move;
+      touch-action: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(238, 108, 77, 0.05);
+      user-select: none;
+    }
+
+    .sig-box:hover {
+      box-shadow: 0 0 12px rgba(238, 108, 77, 0.25);
+    }
+
+    .sig-box__img {
+      width: 100%;
+      height: 100%;
+      object-fit: fill;
+      pointer-events: none;
+    }
+
+    /* Action triggers on signature box */
+    .sig-box__close {
+      position: absolute;
+      top: -12px;
+      right: -12px;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: #ef4444;
+      color: #fff;
+      font-size: 0.8rem;
+      font-weight: bold;
+      border: 1px solid #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all var(--dur-fast);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .sig-box__close:hover {
+      transform: scale(1.1);
+      background: #dc2626;
+    }
+
+    /* Resize Handle */
+    .sig-box__resize {
+      position: absolute;
+      bottom: -6px;
+      right: -6px;
+      width: 14px;
+      height: 14px;
+      background: var(--clr-primary);
+      border: 2px solid white;
+      border-radius: 50%;
+      cursor: nwse-resize;
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* Option control checkbox for transparency */
+    .clean-box {
+      display: flex;
+      align-items: center;
+      gap: var(--sp-2);
+      font-size: 0.78rem;
+      color: var(--clr-text-2);
+    }
+
+    .clean-box input {
+      accent-color: var(--clr-primary);
+    }
+  </style>
+</head>
+<body>
+
+<div class="bg-mesh"></div>
+
+<!-- Nav -->
+<nav class="navbar">
+  <div class="navbar__inner">
+    <a href="../index.html" class="navbar__brand">
+      <div class="navbar__brand-icon">📄</div>
+      <span class="navbar__brand-name">PDF 編輯器</span>
+    </a>
+  </div>
+</nav>
+
+<main class="main tool-page">
+
+  <!-- Tool Header -->
+  <header class="tool-header">
+    <a href="../index.html" class="tool-header__back">← 返回工具列表</a>
+    <div class="tool-header__icon">✍️</div>
+    <h1 class="tool-header__title">PDF 簽名</h1>
+    <p class="tool-header__desc">手寫或上傳簽名檔，拖曳縮放放置到 PDF 頁面上合成下載。</p>
+
+    <!-- Steps -->
+    <div class="steps" id="steps">
+      <div class="step active" id="step-1">
+        <span class="step__num">1</span>
+        <span>上傳文件</span>
+      </div>
+      <div class="step-sep"></div>
+      <div class="step" id="step-2">
+        <span class="step__num">2</span>
+        <span>擺放簽名</span>
+      </div>
+      <div class="step-sep"></div>
+      <div class="step" id="step-3">
+        <span class="step__num">3</span>
+        <span>簽署下載</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Step 1: File Upload -->
+  <div class="workspace" id="upload-section">
+    <div class="dropzone" id="dropzone">
+      <span class="dropzone__icon">✍️</span>
+      <h2 class="dropzone__title">拖曳欲簽署之 PDF 檔案至此</h2>
+      <p class="dropzone__sub">或點擊按鈕選取文件檔案（處理均在本機進行）</p>
+      <button class="btn btn--primary" id="select-btn" type="button">選取 PDF 檔案</button>
+      <input type="file" id="file-input" accept=".pdf,application/pdf" style="display:none">
+    </div>
+  </div>
+
+  <!-- Step 2: Signature Editing -->
+  <div class="sign-container" id="editor-section" style="display:none">
+    
+    <!-- Sidebar Controls -->
+    <div class="sidebar">
+      
+      <!-- Panel 1: Document info -->
+      <div class="panel-card">
+        <div class="panel-card__title">📁 文件資訊</div>
+        <div style="font-size:0.82rem; word-break:break-all;" id="info-name">—</div>
+        <button class="btn btn--secondary" id="change-file-btn" type="button" style="padding:6px 0; font-size:0.8rem">
+          更換文件
+        </button>
+      </div>
+
+      <!-- Panel 2: Signature Builder -->
+      <div class="panel-card">
+        <div class="panel-card__title">✏️ 建立簽名</div>
+        
+        <div class="creator-tabs">
+          <button class="creator-tab active" id="tab-draw">手寫簽名</button>
+          <button class="creator-tab" id="tab-upload">圖片上傳</button>
+        </div>
+
+        <!-- Draw Mode panel -->
+        <div id="panel-draw-creator" style="display:flex; flex-direction:column; gap:var(--sp-3)">
+          <div class="pad-container">
+            <canvas id="draw-canvas"></canvas>
+          </div>
+          <div class="pad-controls">
+            <div class="color-picker">
+              <span class="color-dot active" style="background:#000" data-color="#000000"></span>
+              <span class="color-dot" style="background:#00f" data-color="#0000FF"></span>
+              <span class="color-dot" style="background:#f00" data-color="#FF0000"></span>
+            </div>
+            <button class="btn btn--secondary" id="clear-canvas-btn" type="button" style="padding:4px 10px; font-size:0.75rem">
+              清除
+            </button>
+          </div>
+          <button class="btn btn--primary" id="save-draw-btn" type="button" style="padding:6px 0; font-size:0.8rem">
+            儲存此手寫簽名
+          </button>
+        </div>
+
+        <!-- Image Upload panel -->
+        <div id="panel-upload-creator" style="display:none; flex-direction:column; gap:var(--sp-3)">
+          <button class="btn btn--secondary" id="img-select-btn" type="button" style="padding:10px 0; font-size:0.8rem">
+            選擇簽名圖片
+          </button>
+          <input type="file" id="img-input" accept="image/*" style="display:none">
+          
+          <label class="clean-box">
+            <input type="checkbox" id="clean-bg-chk" checked>
+            <span>自動去除白底 (透明背景)</span>
+          </label>
+
+          <button class="btn btn--primary" id="save-upload-btn" type="button" style="padding:6px 0; font-size:0.8rem; display:none">
+            儲存此簽名檔
+          </button>
+          <div id="upload-preview-wrap" style="display:none; border:1px solid var(--clr-border); border-radius:var(--r-md); padding:var(--sp-2); background:rgba(0,0,0,0.2); text-align:center">
+            <img id="upload-preview-img" style="max-height:64px; max-width:100%; object-fit:contain">
+          </div>
+        </div>
+      </div>
+
+      <!-- Panel 3: Saved Signatures -->
+      <div class="panel-card">
+        <div class="panel-card__title">📋 我的簽名檔 (點擊放置)</div>
+        <div class="sig-list" id="sig-list">
+          <!-- Dyn items -->
+        </div>
+        <div id="sig-empty" style="font-size:0.8rem; color:var(--clr-text-3); text-align:center; padding:10px 0">
+          尚未建立任何簽名檔
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Main Signature Workspace Grid -->
+    <div class="editor">
+      
+      <!-- Page Navigation control -->
+      <div class="page-nav">
+        <button class="btn btn--secondary" id="prev-page-btn" type="button" style="padding:4px 10px; font-size:0.8rem">
+          上一頁
+        </button>
+        <span class="page-indicator" id="page-indicator">第 1 / 1 頁</span>
+        <button class="btn btn--secondary" id="next-page-btn" type="button" style="padding:4px 10px; font-size:0.8rem">
+          下一頁
+        </button>
+      </div>
+
+      <!-- Live Interactive Viewer -->
+      <div class="preview-container">
+        <div class="page-wrapper" id="page-wrapper">
+          <canvas id="pdf-canvas"></canvas>
+          <div class="overlay-layer" id="overlay-layer">
+            <!-- Signature box will be appended here dynamically -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Final Action -->
+      <div style="display:flex; justify-content:flex-end; gap:var(--sp-3)">
+        <button class="btn btn--primary btn--lg" id="generate-btn" type="button">
+          ✍️ 完成簽署並合成 PDF
+        </button>
+      </div>
+
+    </div>
+
+  </div>
+
+  <!-- Step 3: Synthesis & Download status -->
+  <div class="workspace" id="result-section" style="margin-top:var(--sp-8); display:none">
+    
+    <div class="progress-wrap" id="progress-wrap" style="display:none">
+      <p style="font-size:1.125rem; font-weight:600; margin-bottom:var(--sp-4)">正在合成簽名至 PDF 文件...</p>
+      <div class="progress-bar-track">
+        <div class="progress-bar-fill" id="progress-fill"></div>
+      </div>
+      <p class="progress-text" id="progress-text">合成中...</p>
+    </div>
+
+    <div class="success-wrap" id="success-wrap">
+      <div class="success-icon">✅</div>
+      <h2 class="success-title">簽署合成完成！</h2>
+      <p class="success-sub" id="success-sub">檔案已成功簽署</p>
+      <div style="display:flex; gap:var(--sp-3); justify-content:center; flex-wrap:wrap">
+        <button class="btn btn--primary btn--lg" id="download-btn" type="button">
+          ⬇ 下載簽署後的文件
+        </button>
+        <button class="btn btn--secondary btn--lg" id="restart-btn" type="button">
+          重新開始
+        </button>
+      </div>
+    </div>
+
+  </div>
+
+</main>
+
+<footer class="footer">
+  <p class="footer__text">所有 PDF 處理皆在瀏覽器本機執行，不上傳伺服器 🔒</p>
+</footer>
+
+<!-- pdf-lib (non-module, global) -->
+<script src="../js/lib/pdf-lib.min.js"></script>
+<!-- PDF.js (non-module, global) -->
+<script src="../js/lib/pdf.min.js"></script>
+<!-- Utils -->
+<script src="../js/utils.js"></script>
+
+<script>
+// ═══════════════════════════════════════════════════
+// PDF 簽名 — 主程式
+// ═══════════════════════════════════════════════════
+
+const pdfjsLib = window.pdfjsLib || window['pdfjs-dist/build/pdf'];
+pdfjsLib.GlobalWorkerOptions.workerSrc = '../js/lib/pdf.worker.min.js';
+
+// DOM Elements
+const dropzone        = document.getElementById('dropzone');
+const selectBtn       = document.getElementById('select-btn');
+const fileInput       = document.getElementById('file-input');
+const uploadSection   = document.getElementById('upload-section');
+const editorSection   = document.getElementById('editor-section');
+const resultSection   = document.getElementById('result-section');
+const changeFileBtn   = document.getElementById('change-file-btn');
+const infoName        = document.getElementById('info-name');
+const prevPageBtn     = document.getElementById('prev-page-btn');
+const nextPageBtn     = document.getElementById('next-page-btn');
+const pageIndicator   = document.getElementById('page-indicator');
+const pageWrapper     = document.getElementById('page-wrapper');
+const pdfCanvas       = document.getElementById('pdf-canvas');
+const overlayLayer    = document.getElementById('overlay-layer');
+const generateBtn     = document.getElementById('generate-btn');
+const progressWrap    = document.getElementById('progress-wrap');
+const progressFill    = document.getElementById('progress-fill');
+const progressText    = document.getElementById('progress-text');
+const successWrap     = document.getElementById('success-wrap');
+const downloadBtn     = document.getElementById('download-btn');
+const restartBtn      = document.getElementById('restart-btn');
+
+// Signature Creator Elements
+const tabDraw         = document.getElementById('tab-draw');
+const tabUpload       = document.getElementById('tab-upload');
+const panelDraw       = document.getElementById('panel-draw-creator');
+const panelUpload     = document.getElementById('panel-upload-creator');
+const drawCanvas      = document.getElementById('draw-canvas');
+const clearCanvasBtn  = document.getElementById('clear-canvas-btn');
+const saveDrawBtn     = document.getElementById('save-draw-btn');
+const imgSelectBtn    = document.getElementById('img-select-btn');
+const imgInput        = document.getElementById('img-input');
+const cleanBgChk      = document.getElementById('clean-bg-chk');
+const saveUploadBtn   = document.getElementById('save-upload-btn');
+const uploadPrevWrap  = document.getElementById('upload-preview-wrap');
+const uploadPrevImg   = document.getElementById('upload-preview-img');
+const sigList         = document.getElementById('sig-list');
+const sigEmpty        = document.getElementById('sig-empty');
+
+const stepEls = [
+  document.getElementById('step-1'),
+  document.getElementById('step-2'),
+  document.getElementById('step-3')
+];
+
+// App States
+let pdfDocBytes       = null; // PDF file bytes
+let pdfjsDoc          = null; // PDFJS doc instance
+let totalPages        = 0;
+let currentPageNum    = 1; // 1-indexed
+let signatureLibrary  = []; // Array of Base64 signature PNG strings
+let placedSignatures  = []; // { pageNum: 1, x: 0.1, y: 0.1, w: 0.15, h: 0.1, imageIndex: 0 }
+let selectedImgBase64 = null;
+let resultPdfBlob     = null;
+
+// Drawing Canvas Variables
+const ctx = drawCanvas.getContext('2d');
+let drawing = false;
+let drawColor = '#000000';
+let lastX = 0;
+let lastY = 0;
+
+// Setup drawing board size dynamically
+function setupDrawCanvas() {
+  const rect = drawCanvas.parentElement.getBoundingClientRect();
+  drawCanvas.width = rect.width;
+  drawCanvas.height = rect.height;
+  ctx.strokeStyle = drawColor;
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+}
+
+// Handle resizing drawing board
+window.addEventListener('resize', () => {
+  if (editorSection.style.display !== 'none' && panelDraw.style.display !== 'none') {
+    setupDrawCanvas();
+  }
+});
+
+// Trigger file select
+selectBtn.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', () => {
+  const file = fileInput.files[0];
+  if (file && file.type === 'application/pdf') {
+    loadFile(file);
+  } else {
+    showToast('請選取正確的 PDF 檔案格式', 'error');
+  }
+  fileInput.value = '';
+});
+
+// Drag & drop handlers
+['dragenter', 'dragover'].forEach(e => {
+  dropzone.addEventListener(e, (ev) => { ev.preventDefault(); dropzone.classList.add('drag-over'); });
+});
+['dragleave', 'drop'].forEach(e => {
+  dropzone.addEventListener(e, (ev) => { ev.preventDefault(); dropzone.classList.remove('drag-over'); });
+});
+dropzone.addEventListener('drop', (e) => {
+  const file = e.dataTransfer.files[0];
+  if (file && file.type === 'application/pdf') {
+    loadFile(file);
+  } else {
+    showToast('請上傳 PDF 格式的文件', 'error');
+  }
+});
+
+changeFileBtn.addEventListener('click', resetApp);
+
+// Load PDF Document
+async function loadFile(file) {
+  try {
+    infoName.textContent = file.name;
+    pdfDocBytes = await readFileAsArrayBuffer(file);
+    
+    // Load with PDFJS
+    pdfjsDoc = await pdfjsLib.getDocument({ data: pdfDocBytes.slice(0) }).promise;
+    totalPages = pdfjsDoc.numPages;
+    currentPageNum = 1;
+    placedSignatures = [];
+
+    // Switch view
+    uploadSection.style.display = 'none';
+    editorSection.style.display = 'grid';
+    resultSection.style.display = 'none';
+    setStep(stepEls, 1);
+
+    // Setup canvas
+    setupDrawCanvas();
+    renderPage(currentPageNum);
+  } catch (err) {
+    showToast('PDF 載入失敗，可能檔案已損壞：' + err.message, 'error');
+  }
+}
+
+// Render selected PDF Page
+async function renderPage(pageNum) {
+  try {
+    overlayLayer.innerHTML = ''; // clear overlays
+    const page = await pdfjsDoc.getPage(pageNum);
+    
+    // Standard preview width
+    const targetWidth = 650;
+    const vp0 = page.getViewport({ scale: 1 });
+    const scale = targetWidth / vp0.width;
+    const vp = page.getViewport({ scale });
+
+    pdfCanvas.width = vp.width;
+    pdfCanvas.height = vp.height;
+    pageWrapper.style.width = vp.width + 'px';
+    pageWrapper.style.height = vp.height + 'px';
+
+    await page.render({
+      canvasContext: pdfCanvas.getContext('2d'),
+      viewport: vp
+    }).promise;
+
+    pageIndicator.textContent = `第 ${pageNum} / ${totalPages} 頁`;
+    prevPageBtn.disabled = pageNum <= 1;
+    nextPageBtn.disabled = pageNum >= totalPages;
+
+    // Restore placed signatures for this page
+    placedSignatures.forEach((sig, index) => {
+      if (sig.pageNum === pageNum) {
+        createSignatureBoxDOM(sig, index);
+      }
+    });
+  } catch (err) {
+    showToast('頁面渲染錯誤：' + err.message, 'error');
+  }
+}
+
+// Prev/Next page handlers
+prevPageBtn.addEventListener('click', () => {
+  if (currentPageNum > 1) {
+    currentPageNum--;
+    renderPage(currentPageNum);
+  }
+});
+nextPageBtn.addEventListener('click', () => {
+  if (currentPageNum < totalPages) {
+    currentPageNum++;
+    renderPage(currentPageNum);
+  }
+});
+
+// Tab Switcher
+tabDraw.addEventListener('click', () => {
+  tabDraw.classList.add('active');
+  tabUpload.classList.remove('active');
+  panelDraw.style.display = 'flex';
+  panelUpload.style.display = 'none';
+  setupDrawCanvas();
+});
+
+tabUpload.addEventListener('click', () => {
+  tabUpload.classList.add('active');
+  tabDraw.classList.remove('active');
+  panelUpload.style.display = 'flex';
+  panelDraw.style.display = 'none';
+});
+
+// Canvas Drawing board event listeners
+drawCanvas.addEventListener('mousedown', (e) => {
+  drawing = true;
+  const rect = drawCanvas.getBoundingClientRect();
+  lastX = e.clientX - rect.left;
+  lastY = e.clientY - rect.top;
+});
+
+drawCanvas.addEventListener('mousemove', (e) => {
+  if (!drawing) return;
+  const rect = drawCanvas.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+  ctx.beginPath();
+  ctx.moveTo(lastX, lastY);
+  ctx.lineTo(x, y);
+  ctx.stroke();
+  lastX = x;
+  lastY = y;
+});
+
+window.addEventListener('mouseup', () => drawing = false);
+
+// Touch support for drawing board
+drawCanvas.addEventListener('touchstart', (e) => {
+  drawing = true;
+  const rect = drawCanvas.getBoundingClientRect();
+  const touch = e.touches[0];
+  lastX = touch.clientX - rect.left;
+  lastY = touch.clientY - rect.top;
+});
+
+drawCanvas.addEventListener('touchmove', (e) => {
+  if (!drawing) return;
+  e.preventDefault();
+  const rect = drawCanvas.getBoundingClientRect();
+  const touch = e.touches[0];
+  const x = touch.clientX - rect.left;
+  const y = touch.clientY - rect.top;
+  ctx.beginPath();
+  ctx.moveTo(lastX, lastY);
+  ctx.lineTo(x, y);
+  ctx.stroke();
+  lastX = x;
+  lastY = y;
+});
+
+drawCanvas.addEventListener('touchend', () => drawing = false);
+
+// Color dots handlers
+document.querySelectorAll('.color-dot').forEach(dot => {
+  dot.addEventListener('click', () => {
+    document.querySelectorAll('.color-dot').forEach(d => d.classList.remove('active'));
+    dot.classList.add('active');
+    drawColor = dot.dataset.color;
+    ctx.strokeStyle = drawColor;
+  });
+});
+
+clearCanvasBtn.addEventListener('click', () => {
+  ctx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+});
+
+// Save draw signature
+saveDrawBtn.addEventListener('click', () => {
+  // Check if anything drawn (extremely simple check: is canvas blank?)
+  const blank = document.createElement('canvas');
+  blank.width = drawCanvas.width;
+  blank.height = drawCanvas.height;
+  if (drawCanvas.toDataURL() === blank.toDataURL()) {
+    showToast('請先繪製您的手寫簽名再進行儲存', 'error');
+    return;
+  }
+  
+  // Crop empty borders to make signature look neat
+  const croppedDataUrl = getCroppedCanvasBase64(drawCanvas);
+  addSignatureToLibrary(croppedDataUrl);
+  ctx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+  showToast('已新增手寫簽名檔', 'success');
+});
+
+// Canvas Cropping empty white pixels helper
+function getCroppedCanvasBase64(canvas) {
+  const tempCtx = canvas.getContext('2d');
+  const w = canvas.width;
+  const h = canvas.height;
+  const pix = tempCtx.getImageData(0, 0, w, h);
+  let x, y, index;
+  let top = h, bottom = 0, left = w, right = 0;
+
+  for (y = 0; y < h; y++) {
+    for (x = 0; x < w; x++) {
+      index = (y * w + x) * 4;
+      if (pix.data[index + 3] > 0) { // Alpha > 0 means colored pixel
+        if (x < left) left = x;
+        if (x > right) right = x;
+        if (y < top) top = y;
+        if (y > bottom) bottom = y;
+      }
+    }
+  }
+
+  // Padding
+  left = Math.max(0, left - 4);
+  top = Math.max(0, top - 4);
+  right = Math.min(w, right + 4);
+  bottom = Math.min(h, bottom + 4);
+
+  const width = right - left;
+  const height = bottom - top;
+
+  if (width <= 0 || height <= 0) return canvas.toDataURL();
+
+  const cropped = document.createElement('canvas');
+  cropped.width = width;
+  cropped.height = height;
+  const croppedCtx = cropped.getContext('2d');
+  croppedCtx.drawImage(canvas, left, top, width, height, 0, 0, width, height);
+
+  return cropped.toDataURL();
+}
+
+// Upload picture handling
+imgSelectBtn.addEventListener('click', () => imgInput.click());
+imgInput.addEventListener('change', () => {
+  const imgFile = imgInput.files[0];
+  if (!imgFile) return;
+  
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    selectedImgBase64 = e.target.result;
+    
+    // Process image
+    const imgObj = new Image();
+    imgObj.onload = () => {
+      let finalBase64 = selectedImgBase64;
+      if (cleanBgChk.checked) {
+        // Remove white/light backgrounds
+        finalBase64 = cleanBackground(imgObj);
+      }
+      uploadPrevImg.src = finalBase64;
+      uploadPrevWrap.style.display = 'block';
+      saveUploadBtn.style.display = 'block';
+      selectedImgBase64 = finalBase64;
+    };
+    imgObj.src = selectedImgBase64;
+  };
+  reader.readAsDataURL(imgFile);
+});
+
+// Remove background algorithm
+function cleanBackground(imgObj) {
+  const canvas = document.createElement('canvas');
+  canvas.width = imgObj.width;
+  canvas.height = imgObj.height;
+  const tempCtx = canvas.getContext('2d');
+  tempCtx.drawImage(imgObj, 0, 0);
+
+  const imgData = tempCtx.getImageData(0, 0, canvas.width, canvas.height);
+  const data = imgData.data;
+
+  // Threshold to detect white/near-white pixels
+  const threshold = 230;
+
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i];
+    const g = data[i+1];
+    const b = data[i+2];
+    
+    if (r >= threshold && g >= threshold && b >= threshold) {
+      data[i+3] = 0; // Transparent
+    }
+  }
+
+  tempCtx.putImageData(imgData, 0, 0);
+  return canvas.toDataURL();
+}
+
+saveUploadBtn.addEventListener('click', () => {
+  if (!selectedImgBase64) return;
+  addSignatureToLibrary(selectedImgBase64);
+  
+  // Reset
+  imgInput.value = '';
+  selectedImgBase64 = null;
+  uploadPrevWrap.style.display = 'none';
+  saveUploadBtn.style.display = 'none';
+  showToast('已新增上傳的簽名檔', 'success');
+});
+
+// Add generated signature to library sidebar
+function addSignatureToLibrary(base64Str) {
+  signatureLibrary.push(base64Str);
+  const index = signatureLibrary.length - 1;
+
+  sigEmpty.style.display = 'none';
+
+  const item = document.createElement('div');
+  item.className = 'sig-item';
+  item.innerHTML = `
+    <img src="${base64Str}" class="sig-item__img" title="點擊以此放置此簽名檔">
+    <button class="sig-item__del" type="button" title="刪除">✕</button>
+  `;
+
+  // Place signature box on canvas when item is clicked
+  item.addEventListener('click', (e) => {
+    if (e.target.closest('button')) return; // ignore delete trigger
+    placeSignature(index);
+  });
+
+  item.querySelector('.sig-item__del').addEventListener('click', () => {
+    // Remove from array and DOM
+    signatureLibrary[index] = null; // keep indices intact
+    item.remove();
+    if (signatureLibrary.every(item => item === null)) {
+      sigEmpty.style.display = 'block';
+    }
+  });
+
+  sigList.appendChild(item);
+}
+
+// Place signature on PDF Page overlay layer
+function placeSignature(imageIndex) {
+  const base64Str = signatureLibrary[imageIndex];
+  if (!base64Str) return;
+
+  const imgObj = new Image();
+  imgObj.onload = () => {
+    const imgAspect = imgObj.naturalHeight / imgObj.naturalWidth;
+    const widthPct = 0.22; // default relative width 22% of page width
+    const wrapperW = pageWrapper.clientWidth || 650;
+    const wrapperH = pageWrapper.clientHeight || 850;
+    const heightPct = widthPct * imgAspect * (wrapperW / wrapperH);
+    
+    // Build placed state
+    const sigState = {
+      pageNum: currentPageNum,
+      x: 0.38, // default center position
+      y: 0.40,
+      w: widthPct,
+      h: heightPct,
+      aspectRatio: imgAspect, // store true image height / width ratio
+      imageIndex: imageIndex
+    };
+
+    placedSignatures.push(sigState);
+    const internalIndex = placedSignatures.length - 1;
+    createSignatureBoxDOM(sigState, internalIndex);
+  };
+  imgObj.src = base64Str;
+}
+
+// Generate the interactive signature HTML DOM box
+function createSignatureBoxDOM(sigState, index) {
+  const box = document.createElement('div');
+  box.className = 'sig-box';
+  box.style.left = (sigState.x * 100) + '%';
+  box.style.top = (sigState.y * 100) + '%';
+  box.style.width = (sigState.w * 100) + '%';
+  box.style.height = (sigState.h * 100) + '%';
+  box.dataset.index = index;
+
+  box.innerHTML = `
+    <img src="${signatureLibrary[sigState.imageIndex]}" class="sig-box__img">
+    <button class="sig-box__close" title="移除簽名">✕</button>
+    <div class="sig-box__resize"></div>
+  `;
+
+  // Draggable logic
+  let startX, startY;
+  let startLeft, startTop;
+
+  box.addEventListener('mousedown', dragStart);
+  box.addEventListener('touchstart', dragStart);
+
+  function dragStart(e) {
+    if (e.target.closest('.sig-box__close') || e.target.closest('.sig-box__resize')) return;
+    e.preventDefault();
+
+    const clientX = e.type.startsWith('touch') ? e.touches[0].clientX : e.clientX;
+    const clientY = e.type.startsWith('touch') ? e.touches[0].clientY : e.clientY;
+
+    startX = clientX;
+    startY = clientY;
+    startLeft = parseFloat(box.style.left);
+    startTop = parseFloat(box.style.top);
+
+    document.addEventListener('mousemove', dragMove);
+    document.addEventListener('touchmove', dragMove, { passive: false });
+    document.addEventListener('mouseup', dragEnd);
+    document.addEventListener('touchend', dragEnd);
+  }
+
+  function dragMove(e) {
+    e.preventDefault();
+    const clientX = e.type.startsWith('touch') ? e.touches[0].clientX : e.clientX;
+    const clientY = e.type.startsWith('touch') ? e.touches[0].clientY : e.clientY;
+
+    const dx = clientX - startX;
+    const dy = clientY - startY;
+
+    // Convert pixel change to percentage of page wrapper dimensions
+    const wrapperW = pageWrapper.clientWidth;
+    const wrapperH = pageWrapper.clientHeight;
+    
+    let leftPct = startLeft + (dx / wrapperW) * 100;
+    let topPct = startTop + (dy / wrapperH) * 100;
+
+    // Bounds checking
+    const boxW = parseFloat(box.style.width);
+    const boxH = parseFloat(box.style.height);
+
+    leftPct = Math.max(0, Math.min(100 - boxW, leftPct));
+    topPct = Math.max(0, Math.min(100 - boxH, topPct));
+
+    box.style.left = leftPct + '%';
+    box.style.top = topPct + '%';
+
+    // Update state
+    sigState.x = leftPct / 100;
+    sigState.y = topPct / 100;
+  }
+
+  function dragEnd() {
+    document.removeEventListener('mousemove', dragMove);
+    document.removeEventListener('touchmove', dragMove);
+    document.removeEventListener('mouseup', dragEnd);
+    document.removeEventListener('touchend', dragEnd);
+  }
+
+  // Resizable Logic
+  const resizer = box.querySelector('.sig-box__resize');
+  resizer.addEventListener('mousedown', resizeStart);
+  resizer.addEventListener('touchstart', resizeStart);
+
+  function resizeStart(e) {
+    e.preventDefault();
+    e.stopPropagation();
+
+    const clientX = e.type.startsWith('touch') ? e.touches[0].clientX : e.clientX;
+    const clientY = e.type.startsWith('touch') ? e.touches[0].clientY : e.clientY;
+
+    startX = clientX;
+    startY = clientY;
+    const startW = parseFloat(box.style.width);
+
+    document.addEventListener('mousemove', resizeMove);
+    document.addEventListener('touchmove', resizeMove, { passive: false });
+    document.addEventListener('mouseup', resizeEnd);
+    document.addEventListener('touchend', resizeEnd);
+
+    function resizeMove(ev) {
+      ev.preventDefault();
+      const currentX = ev.type.startsWith('touch') ? ev.touches[0].clientX : ev.clientX;
+
+      const dx = currentX - startX;
+      
+      const wrapperW = pageWrapper.clientWidth;
+      const changeWPct = (dx / wrapperW) * 100;
+
+      let newWPct = startW + changeWPct;
+      newWPct = Math.max(5, Math.min(90, newWPct)); // limit bounds
+
+      // Keep aspect ratio
+      const aspectRatio = sigState.aspectRatio || 0.4;
+      const wrapperH = pageWrapper.clientHeight;
+      const newHPct = newWPct * aspectRatio * (wrapperW / wrapperH);
+
+      box.style.width = newWPct + '%';
+      box.style.height = newHPct + '%';
+
+      // Update state
+      sigState.w = newWPct / 100;
+      sigState.h = newHPct / 100;
+    }
+
+    function resizeEnd() {
+      document.removeEventListener('mousemove', resizeMove);
+      document.removeEventListener('touchmove', resizeMove);
+      document.removeEventListener('mouseup', resizeEnd);
+      document.removeEventListener('touchend', resizeEnd);
+    }
+  }
+
+  // Close / Delete placed signature
+  box.querySelector('.sig-box__close').addEventListener('click', (e) => {
+    e.stopPropagation();
+    box.remove();
+    placedSignatures = placedSignatures.filter((s, idx) => idx !== index);
+    renderPage(currentPageNum); // refresh indices
+  });
+
+  overlayLayer.appendChild(box);
+}
+
+// ──────────────────────────────────────────────────
+// Synthesis / embed signatures in PDF using pdf-lib
+// ──────────────────────────────────────────────────
+generateBtn.addEventListener('click', async () => {
+  if (placedSignatures.length === 0) {
+    showToast('請先擺放簽名檔至文件中', 'error');
+    return;
+  }
+  await doSynthesis();
+});
+
+async function doSynthesis() {
+  // UI views switcher
+  editorSection.style.display = 'none';
+  resultSection.style.display = 'block';
+  progressWrap.style.display = 'block';
+  successWrap.style.display  = 'none';
+  setStep(stepEls, 2);
+
+  try {
+    const { PDFDocument } = PDFLib;
+    setProgress(progressFill, progressText, 10, '載入文件中...');
+
+    const doc = await PDFDocument.load(pdfDocBytes, { ignoreEncryption: true });
+    setProgress(progressFill, progressText, 35, '載入簽名圖片並轉檔...');
+
+    // Embed all unique signatures used
+    const embeddedImages = {};
+    for (let i = 0; i < signatureLibrary.length; i++) {
+      const dataUrl = signatureLibrary[i];
+      if (!dataUrl) continue;
+      
+      // Extract binary from Base64
+      const response = await fetch(dataUrl);
+      const imgBuf = await response.arrayBuffer();
+      
+      // Embed as PNG
+      embeddedImages[i] = await doc.embedPng(new Uint8Array(imgBuf));
+    }
+
+    setProgress(progressFill, progressText, 70, '融合簽名中...');
+    
+    // Draw onto PDF pages
+    const pages = doc.getPages();
+
+    for (let j = 0; j < placedSignatures.length; j++) {
+      const sig = placedSignatures[j];
+      const pageIndex = sig.pageNum - 1;
+      const page = pages[pageIndex];
+      const img = embeddedImages[sig.imageIndex];
+
+      if (!page || !img) continue;
+
+      const { width, height } = page.getSize();
+      
+      // PDF-Lib coordinate mapping: Origin is bottom-left, HTML is top-left.
+      // Account for potential page rotation in conversion
+      const rotation = page.getRotation().angle;
+
+      let drawX, drawY, drawW, drawH;
+
+      if (rotation === 90) {
+        // Page rotated 90 degrees clockwise
+        drawW = sig.h * width;
+        drawH = sig.w * height;
+        drawX = sig.y * width;
+        drawY = (1 - sig.x - sig.w) * height;
+      } else if (rotation === 180) {
+        // Page rotated 180 degrees
+        drawW = sig.w * width;
+        drawH = sig.h * height;
+        drawX = (1 - sig.x - sig.w) * width;
+        drawY = sig.y * height;
+      } else if (rotation === 270) {
+        // Page rotated 270 degrees
+        drawW = sig.h * width;
+        drawH = sig.w * height;
+        drawX = (1 - sig.y - sig.h) * width;
+        drawY = sig.x * height;
+      } else {
+        // Normal 0 degree
+        drawW = sig.w * width;
+        drawH = sig.h * height;
+        drawX = sig.x * width;
+        drawY = (1 - sig.y - sig.h) * height;
+      }
+
+      page.drawImage(img, {
+        x: drawX,
+        y: drawY,
+        width: drawW,
+        height: drawH
+      });
+    }
+
+    setProgress(progressFill, progressText, 90, '生成最後成品...');
+
+    const finalBytes = await doc.save();
+    resultPdfBlob = new Blob([finalBytes], { type: 'application/pdf' });
+
+    setProgress(progressFill, progressText, 100, '完成！');
+
+    setTimeout(() => {
+      progressWrap.style.display = 'none';
+      successWrap.style.display = 'block';
+      setStep(stepEls, 3);
+    }, 450);
+
+  } catch (err) {
+    progressWrap.style.display = 'none';
+    editorSection.style.display = 'grid';
+    setStep(stepEls, 1);
+    showToast('合成失敗：' + err.message, 'error');
+    console.error(err);
+  }
+}
+
+// Download Trigger
+downloadBtn.addEventListener('click', () => {
+  if (!resultPdfBlob) return;
+  const originalName = infoName.textContent.replace(/\.pdf$/i, '');
+  downloadBlob(resultPdfBlob, originalName + '_signed.pdf');
+  showToast('✅ 簽署文件下載成功！', 'success');
+});
+
+restartBtn.addEventListener('click', resetApp);
+
+// Reset App state
+function resetApp() {
+  pdfDocBytes = null;
+  pdfjsDoc = null;
+  totalPages = 0;
+  currentPageNum = 1;
+  placedSignatures = [];
+  resultPdfBlob = null;
+
+  // Clear signature library DOM and memory
+  signatureLibrary = [];
+  sigList.innerHTML = '';
+  sigEmpty.style.display = 'block';
+
+  // Switch view
+  uploadSection.style.display = 'block';
+  editorSection.style.display = 'none';
+  resultSection.style.display = 'none';
+  setStep(stepEls, 0);
+  
+  // Clear canvas
+  ctx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+}
+</script>
+</body>
+</html>
