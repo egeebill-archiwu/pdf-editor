@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LINE 影片轉檔 — PDF 編輯器</title>
+  <meta name="description" content="將電腦製作的短影片在本機轉成適合電腦版 LINE 傳送的標準 MP4，無須上傳伺服器。">
+  <link rel="stylesheet" href="../index.css">
+  <style>
+    /* ── 極簡四狀態單欄佈局（對齊 v5.0 UI 設計） ── */
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background: #0F172A;
+      color: #F1F5F9;
+      font-family: "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", "Inter", system-ui, -apple-system, sans-serif;
+    }
+
+    .lv-topbar {
+      width: 100%;
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 24px 20px 8px;
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+    }
+
+    .lv-back {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: #CBD5E1;
+      text-decoration: none;
+      font-size: 0.95rem;
+      font-weight: 500;
+      padding: 6px 10px;
+      border-radius: 8px;
+      transition: color 0.15s ease, background 0.15s ease;
+    }
+
+    .lv-back:hover {
+      color: #F1F5F9;
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .lv-main {
+      flex: 1;
+      width: 100%;
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 12px 20px 48px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .lv-title {
+      font-size: 1.75rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      color: #F1F5F9;
+      margin: 8px 0 28px;
+      text-align: center;
+    }
+
+    /* ── 狀態 A：放入影片 ── */
+    .lv-state {
+      width: 100%;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .lv-state.active {
+      display: flex;
+    }
+
+    .lv-dropzone {
+      width: 100%;
+      max-width: 560px;
+      min-height: 280px;
+      background: rgba(30, 41, 59, 0.45);
+      border: 2px dashed rgba(148, 163, 184, 0.35);
+      border-radius: 18px;
+      padding: 40px 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .lv-dropzone:hover,
+    .lv-dropzone.drag-over {
+      border-color: #EE6C4D;
+      background: rgba(30, 41, 59, 0.78);
+      box-shadow: 0 0 0 4px rgba(238, 108, 77, 0.12);
+    }
+
+    .lv-film-icon {
+      width: 56px;
+      height: 56px;
+      color: #94A3B8;
+      margin-bottom: 14px;
+    }
+
+    .lv-dropzone__title {
+      font-size: 1.35rem;
+      font-weight: 700;
+      color: #F1F5F9;
+      margin: 0 0 6px;
+    }
+
+    .lv-dropzone__sub {
+      font-size: 0.92rem;
+      color: #94A3B8;
+      margin: 0 0 22px;
+    }
+
+    .lv-btn-primary {
+      background: #EE6C4D;
+      color: #FFFFFF;
+      border: none;
+      border-radius: 10px;
+      padding: 12px 30px;
+      font-size: 1rem;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.15s ease;
+      box-shadow: 0 6px 20px rgba(238, 108, 77, 0.28);
+    }
+
+    .lv-btn-primary:hover {
+      background: #e15d3d;
+      transform: translateY(-1px);
+    }
+
+    .lv-btn-primary:active {
+      transform: translateY(0);
+    }
+
+    .lv-local-note {
+      margin-top: 16px;
+      font-size: 0.85rem;
+      color: #94A3B8;
+      text-align: center;
+    }
+
+    .lv-inline-warn {
+      margin-top: 14px;
+      padding: 10px 16px;
+      border-radius: 10px;
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      color: #FDE68A;
+      font-size: 0.88rem;
+      text-align: center;
+      display: none;
+    }
+
+    /* ── 卡片共用樣式（狀態 B & C） ── */
+    .lv-card {
+      width: 100%;
+      max-width: 580px;
+      background: #1E293B;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 18px;
+      padding: 36px 28px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+    }
+
+    /* ── 狀態 B：轉檔中 ── */
+    .lv-proc-head {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .lv-proc-icon {
+      width: 28px;
+      height: 28px;
+      color: #94A3B8;
+      flex-shrink: 0;
+    }
+
+    .lv-proc-filename {
+      font-size: 1.05rem;
+      font-weight: 600;
+      color: #F1F5F9;
+      word-break: break-all;
+    }
+
+    .lv-proc-status {
+      text-align: center;
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: #F1F5F9;
+      margin: 0 0 22px;
+    }
+
+    .lv-progress-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 22px;
+    }
+
+    .lv-progress-track {
+      flex: 1;
+      height: 12px;
+      background: rgba(148, 163, 184, 0.2);
+      border-radius: 999px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .lv-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: #EE6C4D;
+      border-radius: 999px;
+      transition: width 0.2s ease;
+    }
+
+    .lv-progress-fill.indeterminate {
+      width: 38% !important;
+      position: absolute;
+      animation: lvSlide 1.2s ease-in-out infinite;
+    }
+
+    @keyframes lvSlide {
+      0%   { left: -40%; }
+      100% { left: 100%; }
+    }
+
+    .lv-progress-pct {
+      min-width: 44px;
+      text-align: right;
+      font-size: 0.92rem;
+      font-weight: 600;
+      color: #CBD5E1;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .lv-btn-text {
+      display: inline-block;
+      background: none;
+      border: none;
+      color: #94A3B8;
+      font-size: 0.95rem;
+      font-weight: 500;
+      font-family: inherit;
+      cursor: pointer;
+      padding: 6px 14px;
+      border-radius: 8px;
+      transition: color 0.15s ease, background 0.15s ease;
+    }
+
+    .lv-btn-text:hover {
+      color: #F1F5F9;
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    /* ── 狀態 C：轉檔完成 ── */
+    .lv-done-grid {
+      display: grid;
+      grid-template-columns: minmax(150px, 210px) 1fr;
+      gap: 28px;
+      align-items: center;
+    }
+
+    @media (max-width: 560px) {
+      .lv-done-grid {
+        grid-template-columns: 1fr;
+        gap: 20px;
+      }
+    }
+
+    .lv-preview-box {
+      background: #0B1120;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      max-height: 290px;
+    }
+
+    .lv-preview-box video {
+      width: 100%;
+      max-height: 290px;
+      display: block;
+      object-fit: contain;
+      background: #000;
+    }
+
+    .lv-done-right {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+    }
+
+    .lv-done-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 1.35rem;
+      font-weight: 700;
+      color: #F1F5F9;
+      margin-bottom: 6px;
+    }
+
+    .lv-done-check {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: #4ADE80;
+      color: #0F172A;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.95rem;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+
+    .lv-done-size {
+      font-size: 1rem;
+      color: #94A3B8;
+      margin-bottom: 22px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .lv-done-right .lv-btn-primary {
+      width: 100%;
+      max-width: 240px;
+      margin-bottom: 10px;
+    }
+
+    .lv-done-caveat {
+      margin-top: 14px;
+      font-size: 0.78rem;
+      color: #64748B;
+      line-height: 1.5;
+      text-align: center;
+    }
+
+    /* ── 狀態 D：無法符合轉檔條件（提示視窗） ── */
+    .lv-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.76);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 100;
+    }
+
+    .lv-modal-backdrop.active {
+      display: flex;
+    }
+
+    .lv-modal {
+      width: 100%;
+      max-width: 400px;
+      background: #1E293B;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 18px;
+      padding: 32px 26px 26px;
+      text-align: center;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+    }
+
+    .lv-modal__icon {
+      width: 48px;
+      height: 48px;
+      color: #EE6C4D;
+      margin: 0 auto 14px;
+    }
+
+    .lv-modal__title {
+      font-size: 1.35rem;
+      font-weight: 700;
+      color: #F1F5F9;
+      margin: 0 0 10px;
+    }
+
+    .lv-modal__reason {
+      font-size: 0.92rem;
+      color: #E2E8F0;
+      margin: 0 0 8px;
+      line-height: 1.5;
+    }
+
+    .lv-modal__fixed {
+      font-size: 0.88rem;
+      color: #94A3B8;
+      margin: 0 0 22px;
+      line-height: 1.55;
+    }
+
+    .lv-modal .lv-btn-primary {
+      width: 100%;
+      margin-bottom: 10px;
+    }
+
+    .lv-btn-link {
+      background: none;
+      border: none;
+      color: #CBD5E1;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      font-size: 0.9rem;
+      font-family: inherit;
+      cursor: pointer;
+      padding: 6px 10px;
+    }
+
+    .lv-btn-link:hover {
+      color: #F1F5F9;
+    }
+  </style>
+</head>
+<body>
+
+<nav class="lv-topbar" aria-label="頁首導覽">
+  <a href="../index.html" class="lv-back" id="back-link">← 返回工具箱</a>
+</nav>
+
+<main class="lv-main">
+  <h1 class="lv-title">LINE 影片轉檔</h1>
+
+  <!-- 狀態 A：放入影片 -->
+  <section class="lv-state active" id="state-upload" aria-label="放入影片">
+    <div class="lv-dropzone" id="dropzone" role="button" tabindex="0" aria-label="拖曳或選擇影片">
+      <svg class="lv-film-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="2" y="4" width="20" height="16" rx="2.5"></rect>
+        <path d="M7 4v16M17 4v16M2 9h5M2 15h5M17 9h5M17 15h5"></path>
+        <polygon points="10.5 9.5 15 12 10.5 14.5" fill="currentColor" stroke="none"></polygon>
+      </svg>
+      <h2 class="lv-dropzone__title">拖曳影片至此</h2>
+      <p class="lv-dropzone__sub">MP4、MOV</p>
+      <button class="lv-btn-primary" id="select-btn" type="button">選擇影片</button>
+      <input type="file" id="file-input" multiple style="display:none">
+    </div>
+    <div class="lv-inline-warn" id="multi-file-warn">一次僅能處理一支影片，請選擇單一檔案。</div>
+    <p class="lv-local-note">影片僅在本機處理</p>
+  </section>
+
+  <!-- 狀態 B：自動審查及轉檔中 -->
+  <section class="lv-state" id="state-processing" aria-label="正在轉檔">
+    <div class="lv-card">
+      <div class="lv-proc-head">
+        <svg class="lv-proc-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="2" y="4" width="20" height="16" rx="2.5"></rect>
+          <path d="M7 4v16M17 4v16M2 9h5M2 15h5M17 9h5M17 15h5"></path>
+          <polygon points="10.5 9.5 15 12 10.5 14.5" fill="currentColor" stroke="none"></polygon>
+        </svg>
+        <span class="lv-proc-filename" id="proc-filename">—</span>
+      </div>
+      <p class="lv-proc-status" id="proc-status">正在審查影片…</p>
+      <div class="lv-progress-row">
+        <div class="lv-progress-track">
+          <div class="lv-progress-fill indeterminate" id="proc-progress-fill"></div>
+        </div>
+        <span class="lv-progress-pct" id="proc-progress-pct"></span>
+      </div>
+      <div style="text-align:center;">
+        <button class="lv-btn-text" id="cancel-btn" type="button">取消</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 狀態 C：轉檔完成 -->
+  <section class="lv-state" id="state-done" aria-label="轉檔完成">
+    <div class="lv-card">
+      <div class="lv-done-grid">
+        <div class="lv-preview-box">
+          <video id="preview-video" controls playsinline></video>
+        </div>
+        <div class="lv-done-right">
+          <div class="lv-done-badge">
+            <span class="lv-done-check" aria-hidden="true">✓</span>
+            <span>轉檔完成</span>
+          </div>
+          <div class="lv-done-size" id="done-size">—</div>
+          <button class="lv-btn-primary" id="download-btn" type="button">下載影片</button>
+          <button class="lv-btn-text" id="reselect-btn" type="button">重新選擇影片</button>
+        </div>
+      </div>
+      <p class="lv-done-caveat">已完成本機轉檔與格式檢查；實際是否顯示影片畫面，仍以電腦版 LINE 傳送結果為準。</p>
+    </div>
+  </section>
+</main>
+
+<!-- 狀態 D：無法符合轉檔條件 -->
+<div class="lv-modal-backdrop" id="error-modal" role="dialog" aria-modal="true" aria-labelledby="err-title">
+  <div class="lv-modal">
+    <svg class="lv-modal__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+      <line x1="12" y1="9" x2="12" y2="13"></line>
+      <line x1="12" y1="17" x2="12.01" y2="17"></line>
+    </svg>
+    <h2 class="lv-modal__title" id="err-title">無法轉換為預覽格式</h2>
+    <p class="lv-modal__reason" id="err-reason">目前無法讀取此影片格式</p>
+    <p class="lv-modal__fixed">
+      仍可嘗試以一般檔案方式傳送。<br>
+      聊天室可能不會顯示影片畫面。
+    </p>
+    <button class="lv-btn-primary" id="err-ok-btn" type="button">知道了</button>
+    <div>
+      <button class="lv-btn-link" id="err-download-orig-btn" type="button">下載原始檔案</button>
+    </div>
+  </div>
+</div>
+
+<!-- 本機依賴腳本（無外部請求，支援 file:/// 離線與 GitHub Pages） -->
+<script src="../js/lib/mediabunny.min.cjs"></script>
+<script src="../js/lib/mediabunny-aac-encoder.min.js"></script>
+<script src="../js/utils.js"></script>
+<script src="../js/tools/mp4-inspector.js"></script>
+<script src="../js/tools/line-video-engine.js"></script>
+
+<script>
+(function () {
+  'use strict';
+
+  const stateUpload     = document.getElementById('state-upload');
+  const stateProcessing = document.getElementById('state-processing');
+  const stateDone       = document.getElementById('state-done');
+  const errorModal      = document.getElementById('error-modal');
+
+  const dropzone        = document.getElementById('dropzone');
+  const selectBtn       = document.getElementById('select-btn');
+  const fileInput       = document.getElementById('file-input');
+  const multiFileWarn   = document.getElementById('multi-file-warn');
+
+  const procFilename    = document.getElementById('proc-filename');
+  const procStatus      = document.getElementById('proc-status');
+  const procFill        = document.getElementById('proc-progress-fill');
+  const procPct         = document.getElementById('proc-progress-pct');
+  const cancelBtn       = document.getElementById('cancel-btn');
+
+  const previewVideo    = document.getElementById('preview-video');
+  const doneSize        = document.getElementById('done-size');
+  const downloadBtn     = document.getElementById('download-btn');
+  const reselectBtn     = document.getElementById('reselect-btn');
+
+  const errReason       = document.getElementById('err-reason');
+  const errOkBtn        = document.getElementById('err-ok-btn');
+  const errDownloadOrig = document.getElementById('err-download-orig-btn');
+
+  let activeRunToken = 0;
+  let cancelledToken = 0;
+  let isBusy         = false;
+  let originalFile   = null;
+  let resultBlob     = null;
+  let resultName     = null;
+  let previewUrl     = null;
+
+  function revokePreview() {
+    if (previewUrl) {
+      previewVideo.removeAttribute('src');
+      previewVideo.load();
+      URL.revokeObjectURL(previewUrl);
+      previewUrl = null;
+    }
+  }
+
+  function showState(name) {
+    stateUpload.classList.toggle('active', name === 'upload');
+    stateProcessing.classList.toggle('active', name === 'processing');
+    stateDone.classList.toggle('active', name === 'done');
+    if (name !== 'error') {
+      errorModal.classList.remove('active');
+    }
+  }
+
+  function showErrorModal(reasonText) {
+    showState('upload');
+    errReason.textContent = reasonText || '目前無法讀取此影片格式';
+    errDownloadOrig.style.display = originalFile ? 'inline-block' : 'none';
+    errorModal.classList.add('active');
+  }
+
+  function resetToUpload() {
+    revokePreview();
+    resultBlob = null;
+    resultName = null;
+    originalFile = null;
+    isBusy = false;
+    multiFileWarn.style.display = 'none';
+    showState('upload');
+  }
+
+  function updateProgress(pct, text) {
+    if (text) procStatus.textContent = text;
+    if (pct === null || pct === undefined || !isFinite(pct)) {
+      procFill.classList.add('indeterminate');
+      procFill.style.width = '';
+      procPct.textContent = '';
+    } else {
+      const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+      procFill.classList.remove('indeterminate');
+      procFill.style.width = clamped + '%';
+      procPct.textContent = clamped + '%';
+    }
+  }
+
+  async function handleFiles(fileList) {
+    const files = Array.from(fileList || []);
+    if (!files.length) return;
+
+    if (files.length > 1) {
+      multiFileWarn.style.display = 'block';
+      return;
+    }
+    multiFileWarn.style.display = 'none';
+
+    if (isBusy) return;
+
+    const file = files[0];
+    revokePreview();
+    resultBlob = null;
+    resultName = null;
+    originalFile = file;
+    isBusy = true;
+
+    const myToken = ++activeRunToken;
+    procFilename.textContent = file.name || '未命名檔案';
+    updateProgress(null, '正在審查影片…');
+    showState('processing');
+
+    try {
+      const res = await window.LineVideoEngine.processVideoFile(file, {
+        isCancelled: () => myToken !== activeRunToken || myToken === cancelledToken,
+        onProgress: (pct, msg) => {
+          if (myToken !== activeRunToken || myToken === cancelledToken) return;
+          updateProgress(pct, msg);
+        }
+      });
+
+      // 防止取消或新作業覆蓋後仍顯示舊結果
+      if (myToken !== activeRunToken || myToken === cancelledToken) return;
+
+      resultBlob = res.outputBlob;
+      resultName = res.outputFileName;
+      doneSize.textContent = formatFileSize(resultBlob.size);
+
+      previewUrl = URL.createObjectURL(resultBlob);
+      previewVideo.src = previewUrl;
+
+      isBusy = false;
+      showState('done');
+    } catch (err) {
+      if (myToken !== activeRunToken || myToken === cancelledToken) return;
+      isBusy = false;
+      if (err && err.name === 'CancelledError') {
+        resetToUpload();
+        return;
+      }
+      const msg = (err && err.userMessage) ? err.userMessage : '目前無法讀取此影片格式';
+      showErrorModal(msg);
+    }
+  }
+
+  // ── 拖曳與選檔互動 ──
+  selectBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    fileInput.click();
+  });
+
+  dropzone.addEventListener('click', () => {
+    fileInput.click();
+  });
+
+  dropzone.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      fileInput.click();
+    }
+  });
+
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files && fileInput.files.length) {
+      handleFiles(fileInput.files);
+    }
+    fileInput.value = '';
+  });
+
+  ['dragenter', 'dragover'].forEach((evt) => {
+    dropzone.addEventListener(evt, (e) => {
+      e.preventDefault();
+      dropzone.classList.add('drag-over');
+    });
+  });
+
+  ['dragleave', 'drop'].forEach((evt) => {
+    dropzone.addEventListener(evt, (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('drag-over');
+    });
+  });
+
+  dropzone.addEventListener('drop', (e) => {
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+      handleFiles(e.dataTransfer.files);
+    }
+  });
+
+  // ── 取消作業 ──
+  cancelBtn.addEventListener('click', () => {
+    cancelledToken = activeRunToken;
+    activeRunToken++;
+    resetToUpload();
+  });
+
+  // ── 狀態 C：下載與重選 ──
+  downloadBtn.addEventListener('click', () => {
+    if (!resultBlob) return;
+    downloadBlob(resultBlob, resultName || 'output_LINE.mp4');
+  });
+
+  reselectBtn.addEventListener('click', () => {
+    resetToUpload();
+  });
+
+  // ── 狀態 D：提示視窗動作 ──
+  errOkBtn.addEventListener('click', () => {
+    errorModal.classList.remove('active');
+    resetToUpload();
+  });
+
+  errDownloadOrig.addEventListener('click', () => {
+    if (!originalFile) return;
+    downloadBlob(originalFile, originalFile.name || 'original_file');
+  });
+})();
+</script>
+</body>
+</html>
