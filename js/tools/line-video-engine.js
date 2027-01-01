@@ -39,16 +39,7 @@
       }
       return hex;
     }
-    // 備用 64-bit FNV-1a 雜湊（僅於缺少 Web Crypto 時）
-    let h1 = 0x811c9dc5;
-    let h2 = 0x811c9dc5;
-    for (let i = 0; i < u8.length; i++) {
-      h1 ^= u8[i];
-      h1 = Math.imul(h1, 0x01000193);
-      h2 ^= u8[u8.length - 1 - i];
-      h2 = Math.imul(h2, 0x01000193);
-    }
-    return (h1 >>> 0).toString(16).padStart(8, '0') + (h2 >>> 0).toString(16).padStart(8, '0');
+    throw new FriendlyConvertError('目前無法驗證無損轉檔的完整性', '缺少 Web Crypto SHA-256，禁止以非 SHA-256 雜湊代替');
   }
 
   function calcTargetDimensions(dispW, dispH) {
@@ -647,13 +638,49 @@
       throw new FriendlyConvertError('輸出影片幀率或關鍵幀異常', `fps=${v.fps}, keyframes=${v.keyframeCount}`);
     }
 
+    // 比對實際時間長度，不將可載入首幀的截斷影片視為合格。
+    const allowedVideoDelta = Math.max(0.12, 2 / v.fps);
+    if (!Number.isFinite(srcReport.video.durationSec) || !Number.isFinite(v.durationSec) ||
+        Math.abs(v.durationSec - srcReport.video.durationSec) > allowedVideoDelta) {
+      throw new FriendlyConvertError('轉檔後影片長度與原片不一致', `來源 ${srcReport.video.durationSec}s / 輸出 ${v.durationSec}s`);
+    }
+    if (!['Baseline', 'Main', 'High'].includes(v.profile) || !Number.isFinite(parseFloat(v.level)) ||
+        parseFloat(v.level) > 4.1 || v.fps > 30.5) {
+      throw new FriendlyConvertError('輸出影片未符合本機標準化設定', `profile=${v.profile}, level=${v.level}, fps=${v.fps}`);
+    }
+    if (runResult.mode === 'reencode') {
+      const target = runResult.targetConfig;
+      if (!target || v.displayWidth !== target.width || v.displayHeight !== target.height ||
+          Math.abs(v.fps - target.fps) > 0.5) {
+        throw new FriendlyConvertError('輸出尺寸或幀率與轉檔設定不一致', '實際輸出未達標準化目標');
+      }
+      if (v.durationSec > 1.5 && (!Number.isFinite(v.maxKeyframeIntervalSec) ||
+          v.maxKeyframeIntervalSec > 1.5)) {
+        throw new FriendlyConvertError('輸出影片關鍵幀驗證未通過', `max GOP=${v.maxKeyframeIntervalSec}`);
+      }
+    }
+
     // 音軌完整性驗證：有原音軌時必須存在且為 AAC
     if (srcReport.audio) {
       if (!outReport.audio || outReport.audio.codec !== 'aac') {
         throw new FriendlyConvertError('音訊保留驗證失敗，已中止輸出', `預期 AAC，實際為 ${outReport.audio ? outReport.audio.codec : '無音軌'}`);
       }
-      if (outReport.avSync && outReport.avSync.hasBoth && !outReport.avSync.isSynced) {
-        throw new FriendlyConvertError('聲音與畫面同步驗證異常', `起點差 ${outReport.avSync.startDeltaMs}ms, 長度差 ${outReport.avSync.durationDeltaMs}ms`);
+      const a = outReport.audio;
+      if (a.objectType !== 'AAC-LC' || ![44100, 48000].includes(a.sampleRate) ||
+          !Number.isInteger(a.channels) || a.channels < 1 || a.channels > 2) {
+        throw new FriendlyConvertError('輸出聲音格式驗證未通過', `${a.objectType}, ${a.sampleRate}Hz, ${a.channels}ch`);
+      }
+      if (!Number.isFinite(srcReport.audio.durationSec) || !Number.isFinite(a.durationSec) ||
+          Math.abs(a.durationSec - srcReport.audio.durationSec) > 0.35) {
+        throw new FriendlyConvertError('轉檔後聲音長度與原片不一致', `來源 ${srcReport.audio.durationSec}s / 輸出 ${a.durationSec}s`);
+      }
+      if (runResult.mode === 'reencode' &&
+          (a.sampleRate !== runResult.targetConfig.audioPlan?.sampleRate ||
+           a.channels !== runResult.targetConfig.audioPlan?.channels)) {
+        throw new FriendlyConvertError('輸出聲音格式與轉檔設定不一致', '實際取樣率或聲道未達目標');
+      }
+      if (!outReport.avSync || !outReport.avSync.hasBoth || !outReport.avSync.isSynced) {
+        throw new FriendlyConvertError('聲音與畫面同步驗證異常', `起點差 ${outReport.avSync?.startDeltaMs}ms, 長度差 ${outReport.avSync?.durationDeltaMs}ms`);
       }
     } else if (outReport.audio) {
       throw new FriendlyConvertError('輸出檔案產生非預期的音訊軌', '原始無音訊但輸出含音訊');
