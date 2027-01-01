@@ -994,7 +994,6 @@ ul, ol { list-style: none; }
 .tools-grid .tool-card:nth-child(12) { animation-delay: 0.24s; }
 .tools-grid .tool-card:nth-child(13) { animation-delay: 0.26s; }
 .tools-grid .tool-card:nth-child(14) { animation-delay: 0.28s; }
-.tools-grid .tool-card:nth-child(15) { animation-delay: 0.30s; }
 
 /* ====================================================
    RESPONSIVE
